@@ -595,3 +595,21 @@ handles the CPU→GPU state-dict transfer transparently) — epochs 2-4 took 187
 speedup**, while ppo_v3's own update time stayed flat (~34-36s/update) throughout, confirmed no slowdown.
 **Status at end of session**: training in progress, see STATE.md for the live run, PID, resume command and
 current best metrics.
+
+## bc_v4 and ppo_v3 on 50 selection seeds (2026-12-23, 02:15; CPU, submission template, real env)
+
+| agent | laps | frames/lap | reward mean / median / min |
+|---|---|---|---|
+| bc_v2 (shipped) | 42/50 | 783.9 | 832.8 / 918.4 / 152.3 |
+| bc_v4 (epoch 12, val loss 0.02075) | 42/50 | 780.6 | 849.3 / 918.8 / 137.0 |
+| ppo_v3 update 359 | 36/50 | 657.8 | 850.6 / 930.6 / -6.0 |
+
+- bc_v4 vs bc_v2: 3 against 3 discordant seeds, p = 1.0. No improvement, so bc_v2 stays in the submission.
+- PPO vs bc_v4: 7 against 13, p = 0.26. On the 29 tracks both finish PPO needs 132 frames less. Of PPO's 14 failures, 10 end with more
+  than 90% of the tiles (skipped tiles), 4 lose control before 15%.
+
+**Training-side evaluation was misleading.** Update 359 finished 19/20 in training-side evaluation (GPU) and 15/20 on the same seeds with
+the submission template. Not a bug: the training env on the CPU gives exactly the template's result on all 20 seeds, action by action.
+GPU and CPU differ in the last float digits, actions differ by more than 1e-3 after 31 to 85 decisions, and the laps end differently.
+Consequences: (1) 20 seeds, one run each, cannot rank checkpoints; (2) the maximum over many noisy evaluations is biased upwards;
+(3) checkpoints are now chosen by common/snapshot_eval.py (CPU, 50 seeds). The final numbers must come from the untouched test seeds.
