@@ -81,14 +81,12 @@ higher achievable speeds), `max_steer_rate=0.28` (tighter than removing the limi
 limiting does help after all, just much less than the original 0.55 guess).
 
 ## Open questions / not yet decided
-- Whether 1000-step full-lap completion is achievable at all on the hardest generated tracks with pure-pursuit +
-  centerline tracking, or whether a proper minimum-curvature racing line (lateral offset, not just centerline)
-  is needed to hit the lexicographic "finish every lap, fewest frames" target reliably. Revisit once we have
-  verify-slice lap-completion % from the tuned expert; if it's low, this is the next lever before spending more
-  CMA budget on the same control law.
 - Box2D 2.3.5 vs the 2.3.10 wheel used here: not yet cross-checked. Student README names 2.3.5 specifically.
   TODO before freezing: run both agents once under a 2.3.5 build (conda-forge/micromamba route) to confirm no
   behavior drift, per the task's "different Box2D build must not break the agent" robustness requirement.
+- DAgger round 2+: bc_v2 (90% laps) still has 2/20 failures on the selection eval; a second DAgger round
+  (rollout bc_v2, relabel with expert, retrain) is the natural next lever if Agent A needs to go higher before
+  the freeze deadline.
 
 ## 2026-12-22 (session 2) — Fast renderer for training observations (culling, not approximation)
 
@@ -167,3 +165,79 @@ should be revisited if PPO's own learning curve plateaus oddly; it is a sensible
 **Lesson reinforced** (same shape as the CMA-ES bug from session 1): a caching/reuse optimization's blast radius
 is "does it still produce EXACTLY the same output," and the cheapest way to find out is a byte-for-byte
 multi-episode comparison script, not spot-checking a few frames within one rollout.
+
+## 2026-12-22 (session 2) — Agent A: plain BC vs one DAgger round (measured, not assumed)
+
+**What**: trained `SmallCNN` (grayscale 4-frame stack, tanh/sigmoid heads) by behavior cloning on the 300
+expert episodes (233,062 frames) collected in session 1 — `bc_v1`, 30 epochs, Adam+MSE. Evaluated on 20
+`selection` seeds via the real unmodified env (`common/eval_harness.py`). Then ran one DAgger round:
+`agents/agent_A_imitation/dagger_collect.py` rolled out `bc_v1`'s OWN policy on 100 fresh `train` episodes
+(seeds 300-400, i.e. disjoint from the original 300 used for BC), and at every visited state queried the
+(non-acting) expert for what it would have done there — 82,215 relabeled frames. Retrained from scratch on
+BC+DAgger combined (315,277 frames) for 15 epochs — `bc_v2`. Re-evaluated on the SAME 20 selection seeds.
+**Why**: per the owner's explicit instruction, plain BC is expected to drift off-distribution and should be
+judged only after at least one DAgger round, not taken as Agent A's real number.
+**Result** (same 20 `selection` seeds both times, real unmodified env):
+| | reward mean | reward std | laps completed | mean frames/completed lap | failures (off-track) |
+|---|---|---|---|---|---|
+| heuristic baseline (session 1) | 227.7 | 157.6 | 0% (0/20 on a 10-seed subset) | n/a | 4/10 |
+| **bc_v1 (plain BC)** | 695.2 | 283.4 | **55% (11/20)** | 711.1 | 0 |
+| **bc_v2 (BC + 1 DAgger round)** | **875.0** | 167.6 | **90% (18/20)** | 764.4 | 0 |
+| expert (privileged, NOT comparable) | 922.6 | 8.1 | 100% | ~768 | 0 |
+| published PPO (BRIEF.md, 1M steps) | 873.8 | 48 | — | — | — |
+| published DQN | 872.5 | 134 | — | — | — |
+| published SAC | 787.7 | 120 | — | — | — |
+
+One DAgger round alone (not even a full loop of several rounds) moved Agent A from "nails it half the time,
+times out the other half" (0 outright crashes either way — the failure mode is running out of the 1000-step
+budget mid-track, not driving off-road) to 90% lap completion and a reward mean that now edges past the
+published DQN and SAC numbers and is within noise of published PPO. predict() cost ~1.4-1.5 ms/call on CPU
+(1 thread) both times — negligible, well within any reasonable inference budget.
+**Decision**: `bc_v2` wired into `submission/Group_XX/Imitation_CNN/` (passes `validate.py`). A second DAgger
+round is the clear next lever (2/20 failures remain) if there's time before the freeze deadline; logged as an
+open question above rather than assumed to be worth it without measuring.
+**Note on the whole run**: Agent A's BC/DAgger training ran on a mix of CPU and GPU this session — see the
+next entry, since switching devices mid-run produced a real, measured, counter-intuitive finding about where
+this particular workload's bottleneck actually is.
+
+## 2026-12-22 (session 2) — CPU vs GPU for Agent A's BC training: GPU didn't help (measured)
+
+**What**: `bc_v1` started on CPU (GPU was saturated by the recap-video job: 150-460 MiB free, 93-99% util,
+checked via `nvidia-smi` every time before touching it). Epochs 1-4 on CPU: 157-314s each (noisy, likely
+other processes on the shared box). Partway through, the recap job's GPU phase apparently finished (freed to
+3.3+ GB, ~25% util) — killed the CPU job cleanly (checkpointed every epoch, zero progress lost) and resumed
+with `--device cuda`. Epoch 5 (first GPU epoch, includes CUDA context/kernel warmup): 253.3s — barely
+different from the CPU epochs. Epochs 6+: settled to ~33-47s, clearly faster, but NOT dramatically so for how
+small this model is.
+**Why this matters**: don't assume "GPU = faster" without checking where the actual bottleneck is. This
+dataset's `__getitem__` does per-sample uint8→float conversion and frame-stack windowing in pure Python
+(`num_workers=0`), which for a 3-conv-layer CNN this small is plausibly comparable in cost to the forward/
+backward pass itself — moving the matmuls to GPU doesn't help a data-loading-bound pipeline, and the extra
+CPU<->GPU transfer per batch can even cost MORE than it saves until something else (OS disk cache warming up,
+whatever freed mid-run) tips the balance. The eventual ~35-45s/epoch on GPU IS faster than CPU's ~157-314s,
+just nowhere near the naive "CNNs are way faster on GPU" expectation, and the first GPU epoch was flatly not
+faster at all.
+**Decision/lesson**: for Agent A's future DAgger rounds (bigger combined datasets), raise `--num-workers` for
+the DataLoader (parallel data loading) if training time becomes a real bottleneck, rather than just assuming
+`--device cuda` fixes it — mind the 3-worker budget if doing so. Don't trust a single epoch's timing right
+after switching devices (CUDA warmup inflates it); look at 2-3 epochs before concluding anything about speed.
+
+## 2026-12-22 (session 2) — PPO (Agent B) overnight launch: measured throughput before committing a budget
+
+**What**: before picking `--total-steps` for the overnight run, measured actual throughput with the real
+launch configuration (`--num-envs 3 --action-repeat 2 --rollout-steps 256`, `AsyncVectorEnv` = 3 real
+subprocesses) for 15,360 steps. Steady-state (excluding one-time subprocess-startup overhead in the first
+update): ~201.6 steps/s. Then launched the real run with `--rollout-steps 512` (halves relative per-update
+subprocess/bookkeeping overhead): measured ~7.5-8.2s/update at `steps_per_update = 512*3 = 1536`, i.e.
+~187-205 steps/s, consistent with the smaller-rollout measurement.
+**Why**: "leave a long resumable run going overnight" is only honest if the ETA is measured, not guessed —
+especially since `total_steps` is just an upper bound the resumable loop runs toward (increasing it on a later
+resume costs nothing, so there's no harm picking generously once throughput is known).
+**Decision**: `--total-steps 5,000,000` (≈3255 updates at `steps_per_update=1536`) ≈ **~6.9 hours** at the
+measured ~201 steps/s, checkpointed every update (`runs/agent_B_ppo/ppo_v1/ckpt.pt`), `metrics.csv` has the
+learning-curve data (update, global_step, wall_time, policy_loss, value_loss, entropy, train/eval reward).
+`--eval-every 100 --eval-episodes 5` keeps periodic-eval overhead to roughly 10-20% of wall time rather than
+dominating it (an eval episode costs ~15-17s real-env wall time; evaluating every single update would have
+multiplied total wall time several-fold for no benefit this early in training). GPU headroom checked before
+launch (3.2 GB free, above the 2.5 GB floor) and monitored stable at ~2.6 GB free / 18-29% util through the
+first dozen updates — no sign of contention with whatever else is on the card tonight.
