@@ -29,7 +29,8 @@ from agents.agent_A_imitation.model import SmallCNN  # noqa: E402
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--data-glob", required=True)
+    ap.add_argument("--data-glob", required=True, nargs="+", help="one or more glob patterns, e.g. "
+                     "'data/expert_bc/shard_*.npz' 'data/dagger_round1/shard_*.npz'")
     ap.add_argument("--run-name", required=True)
     ap.add_argument("--epochs", type=int, default=30)
     ap.add_argument("--batch-size", type=int, default=256)
@@ -44,7 +45,7 @@ def main():
     ckpt_path = run_dir / "ckpt.pt"
     metrics_path = run_dir / "metrics.csv"
 
-    shard_paths = sorted(Path(p) for p in glob.glob(args.data_glob))
+    shard_paths = sorted(set(Path(p) for pattern in args.data_glob for p in glob.glob(pattern)))
     if not shard_paths:
         raise SystemExit(f"no shards matched {args.data_glob}")
     print(f"loading {len(shard_paths)} shards: {[p.name for p in shard_paths]}")

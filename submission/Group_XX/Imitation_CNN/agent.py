@@ -8,6 +8,12 @@ classify pixels as "not grass" (road or curb) using the green-channel excess
 test, take the centroid x-offset of that mask as a steering error, and apply a
 small proportional controller. Gas is throttled down when steering hard to
 reduce wheel-spin in turns. No brake except on very sharp corrections.
+
+STATUS (see STATE.md): Agent A's real CNN is training now
+(runs/agent_A_bc/bc_v1/). Swap this file for
+agents/agent_A_imitation/agent_template.py + a copied weights.pt once that
+training (and ideally a DAgger round) is done and evaluates better than this
+heuristic on selection seeds.
 """
 from pathlib import Path
 import numpy as np

@@ -1,3 +1,4 @@
 # Placeholder requirements for Imitation_CNN (currently a numpy-only pixel
-# heuristic). Will add torch (CPU) once the trained CNN replaces this.
+# heuristic, see agent.py). Will add torch (CPU) once agents/agent_A_imitation/
+# agent_template.py replaces this with the trained CNN.
 numpy

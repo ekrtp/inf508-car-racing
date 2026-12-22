@@ -89,3 +89,81 @@ limiting does help after all, just much less than the original 0.55 guess).
 - Box2D 2.3.5 vs the 2.3.10 wheel used here: not yet cross-checked. Student README names 2.3.5 specifically.
   TODO before freezing: run both agents once under a 2.3.5 build (conda-forge/micromamba route) to confirm no
   behavior drift, per the task's "different Box2D build must not break the agent" robustness requirement.
+
+## 2026-12-22 (session 2) — Fast renderer for training observations (culling, not approximation)
+
+**What**: `common/fast_render.py` `FastRenderCarRacing`. Profiled `_render()` first (see table below) instead of
+guessing. Full render = 13.5 ms, split: `Surface()` reallocation 1.16 ms, **`_render_road` 8.35 ms (62%,
+dominant)**, `smoothscale` (1000x800→96x96) 1.91 ms, `Font()` reconstruction 0.43 ms, car+indicators 0.22 ms.
+`_render_road` is expensive because it iterates a hardcoded 20x20=400-patch grass checkerboard plus every road
+tile EVERY frame regardless of what's actually visible in the 1000x800 window — `_draw_colored_polygon` already
+has an on-screen bounds check, but only AFTER transforming every corner of every one of ~400+600 shapes in a
+Python loop, every frame.
+**Why**: brief/owner flagged this as the single largest remaining lever for training throughput (vs the
+render-SKIP trick in `common/fast_car_racing.py`, which only helps on frame-skip's throwaway frames).
+**Approach**: do the same "on-screen?" test numpy-vectorized over ALL grass patches / road tile centers at once,
+BEFORE the per-polygon Python loop, using a generous (safety-margined) world-space circular radius around the
+car derived from the window's half-diagonal / current zoom (same guarantee the original per-shape MAX_SHAPE_DIM
+margin gives, just computed once for everything instead of per-shape). Shapes outside the radius provably can't
+touch the visible window, so they're skipped before ever reaching `_draw_colored_polygon` — this is pure culling
+of provably-invisible work, not a resolution/quality approximation, so the target was zero pixel difference, not
+"small". Also: cache the big-reward `Font()` object (was rebuilt from the font file every frame) and reuse the
+window `Surface` object across frames instead of reallocating it.
+**Bugs found and fixed before it was pixel-exact** (both only showed up in the multi-episode benchmark, not a
+single-seed smoke test — lesson: always validate a caching optimization across an episode BOUNDARY, not just
+within one episode):
+1. Road-tile-center cache invalidated by `len(self._road_centers) != len(self.road_poly)` — two different
+   randomly generated tracks can have the same tile count by coincidence, so after a `reset()` the cache could
+   silently stay stale, culling against the PREVIOUS track's geometry. Fixed by invalidating on object identity
+   (`self.road_poly is self._road_poly_ref`) instead of length.
+2. The reused persistent `Surface` was never cleared. `pygame.Surface()` is black by default; the field/background
+   polygon only covers the FULL window once zoomed in enough (roughly after the first second — at low zoom the
+   PLAYFIELD square maps to fewer pixels than the window, leaving the margins unpainted by any draw call). The
+   real env gets black margins "for free" from a fresh `Surface()` every frame; our reused buffer leaked the
+   PREVIOUS frame's (or previous episode's) pixels into those margins during every episode's zoom-in. Fixed with
+   an explicit `.fill((0,0,0))` on the reused buffer every frame (measured ~0.30 ms — far cheaper than the 1.16 ms
+   reallocation it replaces, and restores the "guaranteed black if unpainted" invariant the real env has for free).
+**Validation** (`common/bench_fast_render.py`, run on 8 TRAIN seeds never used for anything else, 60 steps/seed,
+covering the first-second zoom-in and the indicator bar explicitly): **max pixel diff = 0/255, mean diff =
+0.0 over 488 compared frames** — truly pixel-identical, not just close. Closed-loop check with a pixel-reading
+policy (the placeholder heuristic) on 5 of those seeds: identical actions every step (`atol=1e-6`), identical
+cumulative reward to 4 decimal places, on all 5. **Both acceptance criteria met decisively — accepted.**
+**Speed-up measured**: full-step throughput 74.5 steps/s (real) → 136.1 steps/s (fast), **1.83x**, from a
+single rendered frame. Combined with the existing render-skip mechanism (`common/fast_car_racing.py`) at
+frame-skip=4 for RL rollouts: 561.3 physics-steps/s vs the original 72 steps/s baseline with no tricks at all —
+**~7.8x** combined training-throughput speedup. Never used for reported numbers; final evaluation is always the
+totally unmodified `gym.make(...)`.
+## 2026-12-22 (session 2) — PPO action-repeat: a cheap expert-based proxy before spending training budget
+
+**What**: before committing the overnight PPO run to an action-repeat value, ran the TUNED EXPERT (not a
+learned policy) holding its own chosen action for `k` consecutive physics steps, `k` in {1,2,4,6,8,12}, on a
+10-seed slice of `selection` disjoint from the slice used to tune the expert's own gains. Zero training cost
+(uses `FastCarRacing(render=False)`, the expert needs no pixels either way), a few seconds total.
+**Why**: the brief asks for "action repeat tuned on selection seeds" for Agent B; a full PPO training-curve
+comparison per candidate value is expensive (hours each), and this track's required control bandwidth is a
+property of the TRACK/PHYSICS, not of which controller is driving — a sharp, strong controller forced to act
+coarsely is a reasonable (if imperfect) lower-bound signal for how coarse ANY controller, including a learned
+one, can safely be.
+**Result**:
+```
+action_repeat= 1: reward mean=843.7 std=232.5 laps=90.0% mean_frames=810
+action_repeat= 2: reward mean=842.2 std=236.0 laps=90.0% mean_frames=812
+action_repeat= 4: reward mean= 21.9 std= 23.3 laps= 0.0% mean_frames=1000
+action_repeat= 6: reward mean= -0.4 std= 13.4 laps= 0.0% mean_frames=1000
+action_repeat= 8: reward mean= -3.8 std=  6.7 laps= 0.0% mean_frames=1000
+action_repeat=12: reward mean= -4.1 std=  8.5 laps= 0.0% mean_frames=1000
+```
+Performance is flat from 1→2, then collapses completely (laps 90%→0%, reward 843→22) at 4 and stays near-zero
+beyond that. This track needs steering corrections at least every ~2 frames through its sharper corners; holding
+an action for 4+ frames drives the car off the road outright, repeatedly, regardless of how good the
+instantaneous action was when the hold started.
+**Decision**: default `--action-repeat 2` for PPO (changed from an initial literature-default guess of 4, which
+this experiment shows would have likely crippled training on THIS set of tracks before a single gradient step).
+Halves render calls relative to no skip, while the cheap proxy shows ~zero quality cost. Caveat recorded
+explicitly: this is an EXPERT-driving proxy, not a PPO result — a learned policy could in principle do better
+than literal action-holding by learning to output a smoothed/anticipatory action over the hold window, so this
+should be revisited if PPO's own learning curve plateaus oddly; it is a sensible prior, not a proof.
+
+**Lesson reinforced** (same shape as the CMA-ES bug from session 1): a caching/reuse optimization's blast radius
+is "does it still produce EXACTLY the same output," and the cheapest way to find out is a byte-for-byte
+multi-episode comparison script, not spot-checking a few frames within one rollout.

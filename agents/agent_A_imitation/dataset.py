@@ -27,7 +27,11 @@ def _episode_boundaries(seed_arr: np.ndarray, t_arr: np.ndarray):
 
 class BCDataset(Dataset):
     def __init__(self, shard_paths: List[Path], max_episodes: int | None = None):
-        self.gray_frames = []  # list of per-episode (T,96,96) float32 arrays
+        self.gray_frames = []  # list of per-episode (T,96,96) uint8 arrays (quantized
+                                # grayscale, 4x smaller in RAM than float32; cast to
+                                # float in __getitem__ -- with 233k+ frames across
+                                # BC+DAgger shards this keeps memory well under the
+                                # machine's "6 GB must stay free" budget)
         self.actions = []      # list of per-episode (T,3) float32 arrays
         self.index = []        # list of (episode_idx, frame_idx)
 
@@ -38,7 +42,7 @@ class BCDataset(Dataset):
             for start, end in _episode_boundaries(seed_arr, t_arr):
                 if max_episodes is not None and n_eps >= max_episodes:
                     break
-                gray = np.stack([rgb_to_gray(obs[i]) for i in range(start, end)], axis=0)
+                gray = np.stack([(rgb_to_gray(obs[i]) * 255).astype(np.uint8) for i in range(start, end)], axis=0)
                 self.gray_frames.append(gray)
                 self.actions.append(act[start:end].astype(np.float32))
                 ep_idx = len(self.gray_frames) - 1
@@ -58,6 +62,6 @@ class BCDataset(Dataset):
             stack = np.concatenate([pad, gray[0: frame_idx + 1]], axis=0)
         else:
             stack = gray[lo: frame_idx + 1]
-        x = torch.from_numpy(stack.copy())
+        x = torch.from_numpy(stack.copy()).float() / 255.0
         y = torch.from_numpy(self.actions[ep_idx][frame_idx].copy())
         return x, y
