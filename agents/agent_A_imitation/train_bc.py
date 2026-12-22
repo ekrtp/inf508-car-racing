@@ -18,13 +18,30 @@ from pathlib import Path
 
 import numpy as np
 import torch
-from torch.utils.data import DataLoader, random_split
+from torch.utils.data import DataLoader, Subset
 
 import sys
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT))
 from agents.agent_A_imitation.dataset import BCDataset  # noqa: E402
 from agents.agent_A_imitation.model import SmallCNN  # noqa: E402
+
+
+def episode_split(full_ds: BCDataset, val_frac: float, seed: int = 0):
+    """Split by EPISODE, not by frame (session 4 fix, per the owner's review:
+    neighbouring frames within an episode are nearly identical, so a random
+    per-frame split leaks near-duplicates into both train and val and hides
+    overfitting -- holding out whole episodes is the honest version)."""
+    n_episodes = len(full_ds.windows)
+    rng = np.random.default_rng(seed)
+    order = rng.permutation(n_episodes)
+    n_val_eps = max(1, int(round(n_episodes * val_frac)))
+    val_episodes = set(order[:n_val_eps].tolist())
+
+    train_idx, val_idx = [], []
+    for i, (ep_idx, _frame_idx) in enumerate(full_ds.index):
+        (val_idx if ep_idx in val_episodes else train_idx).append(i)
+    return Subset(full_ds, train_idx), Subset(full_ds, val_idx), n_episodes, len(val_episodes)
 
 
 def main():
@@ -38,6 +55,11 @@ def main():
     ap.add_argument("--val-frac", type=float, default=0.1)
     ap.add_argument("--num-workers", type=int, default=2)
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
+    ap.add_argument("--lr-schedule", choices=["constant", "cosine"], default="cosine",
+                     help="cosine: CosineAnnealingLR over --epochs (session 4 fix, per the owner: bc_v3's val "
+                          "loss was still falling at epoch 15 with a constant LR, likely undertrained)")
+    ap.add_argument("--early-stop-patience", type=int, default=6,
+                     help="stop if val_loss doesn't improve for this many epochs (0 disables)")
     args = ap.parse_args()
 
     run_dir = ROOT / "runs" / "agent_A_bc" / args.run_name
@@ -51,31 +73,39 @@ def main():
     print(f"loading {len(shard_paths)} shards: {[p.name for p in shard_paths]}")
 
     full_ds = BCDataset(shard_paths)
-    n_val = max(1, int(len(full_ds) * args.val_frac))
-    n_train = len(full_ds) - n_val
-    train_ds, val_ds = random_split(full_ds, [n_train, n_val], generator=torch.Generator().manual_seed(0))
-    print(f"dataset: {len(full_ds)} frames ({n_train} train / {n_val} val)")
+    train_ds, val_ds, n_eps, n_val_eps = episode_split(full_ds, args.val_frac)
+    print(f"dataset: {len(full_ds)} frames, {n_eps} episodes ({n_val_eps} held out for val) "
+          f"-> {len(train_ds)} train / {len(val_ds)} val frames")
 
     train_loader = DataLoader(train_ds, batch_size=args.batch_size, shuffle=True,
-                               num_workers=args.num_workers, drop_last=True)
+                               num_workers=args.num_workers, drop_last=True,
+                               persistent_workers=args.num_workers > 0)
     val_loader = DataLoader(val_ds, batch_size=args.batch_size, shuffle=False,
-                             num_workers=args.num_workers)
+                             num_workers=args.num_workers, persistent_workers=args.num_workers > 0)
 
     device = torch.device(args.device)
     model = SmallCNN().to(device)
     opt = torch.optim.Adam(model.parameters(), lr=args.lr)
+    scheduler = (torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=args.epochs)
+                 if args.lr_schedule == "cosine" else None)
 
     start_epoch = 0
+    best_val_loss = float("inf")
+    epochs_since_improvement = 0
     if ckpt_path.exists():
         ck = torch.load(ckpt_path, map_location=device)
         model.load_state_dict(ck["model"])
         opt.load_state_dict(ck["opt"])
+        if scheduler is not None and "scheduler" in ck:
+            scheduler.load_state_dict(ck["scheduler"])
         start_epoch = ck["epoch"] + 1
+        best_val_loss = ck.get("best_val_loss", float("inf"))
+        epochs_since_improvement = ck.get("epochs_since_improvement", 0)
         print(f"resumed from {ckpt_path} at epoch {start_epoch}")
 
     if not metrics_path.exists():
         with open(metrics_path, "w", newline="") as f:
-            csv.writer(f).writerow(["epoch", "train_loss", "val_loss", "epoch_seconds"])
+            csv.writer(f).writerow(["epoch", "train_loss", "val_loss", "lr", "epoch_seconds"])
 
     loss_fn = torch.nn.MSELoss()
 
@@ -91,6 +121,8 @@ def main():
             loss.backward()
             opt.step()
             train_losses.append(loss.item())
+        if scheduler is not None:
+            scheduler.step()
 
         model.eval()
         val_losses = []
@@ -103,12 +135,29 @@ def main():
         dt = time.perf_counter() - t0
         train_loss = float(np.mean(train_losses))
         val_loss = float(np.mean(val_losses))
-        print(f"epoch {epoch+1}/{args.epochs} train_loss={train_loss:.5f} val_loss={val_loss:.5f} time={dt:.1f}s")
+        cur_lr = opt.param_groups[0]["lr"]
+        print(f"epoch {epoch+1}/{args.epochs} train_loss={train_loss:.5f} val_loss={val_loss:.5f} "
+              f"lr={cur_lr:.6f} time={dt:.1f}s")
 
         with open(metrics_path, "a", newline="") as f:
-            csv.writer(f).writerow([epoch, train_loss, val_loss, dt])
+            csv.writer(f).writerow([epoch, train_loss, val_loss, cur_lr, dt])
 
-        torch.save({"model": model.state_dict(), "opt": opt.state_dict(), "epoch": epoch}, ckpt_path)
+        if val_loss < best_val_loss - 1e-5:
+            best_val_loss = val_loss
+            epochs_since_improvement = 0
+        else:
+            epochs_since_improvement += 1
+
+        ckpt = {"model": model.state_dict(), "opt": opt.state_dict(), "epoch": epoch,
+                "best_val_loss": best_val_loss, "epochs_since_improvement": epochs_since_improvement}
+        if scheduler is not None:
+            ckpt["scheduler"] = scheduler.state_dict()
+        torch.save(ckpt, ckpt_path)
+
+        if args.early_stop_patience > 0 and epochs_since_improvement >= args.early_stop_patience:
+            print(f"early stop: val_loss hasn't improved for {epochs_since_improvement} epochs "
+                  f"(best={best_val_loss:.5f})")
+            break
 
     print(f"done. checkpoint: {ckpt_path}")
 
