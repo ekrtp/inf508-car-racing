@@ -426,3 +426,27 @@ ground, and the assignment's objective is lexicographic (finish every lap, THEN 
 away ~36 percentage points of completion for a ~4% frame-count improvement is the wrong direction even before
 accounting for how that unreliability would propagate into noisier DAgger labels for Agent A. **This is a
 recommendation only — the owner should confirm before any teacher change actually happens.**
+
+## A lap only counts when EVERY tile was touched (2026-12-22, 23:01)
+
+CarRacing checks the 95% rule only at the FIRST contact with tile 0. The car starts on tile 0 (40/40 train seeds: visited within 3
+frames), so the rule never fires and the episode ends only when all tiles are visited. One skipped tile = no lap.
+
+ppo_v2, 20 train seeds, deterministic, real step limit:
+
+| checkpoint | laps | frames/lap | round finished but tiles missing | lost control or stuck |
+|---|---|---|---|---|
+| best (update 199) | 10/20 | 698 | 4 | 6 |
+| update 420 | 6/20 | 654 | 6 | 8 |
+
+(An episode with a finished round and a later spin on grass is counted under "tiles missing" only if it never left the road for
+more than 60 frames.) The policy gets faster and cuts more corners, because one skipped tile costs only about 3 reward and a lap
+has no value of its own.
+
+## Agent B stage 2: ppo_v3 continues ppo_v2 with goal shaping (started 2026-12-22, 23:03)
+
+Training reward only: -10 per tile the car passes without touching it (at most 5 per decision), +50 for a finished lap. Checked on 8
+episodes: the missed-tile counter equals the unvisited tiles in 4 of 4 full rounds with missing tiles or clean PPO laps, and is 0
+for 3 expert laps. Evaluation uses the plain reward. Also changed: rollout 2048 per env (KL was at the limit in most updates),
+minibatch 512, evaluation on 20 selection seeds. Starts from the ppo_v2 weights at 1.35M decisions, budget 7M. The report has to
+show both stages in the learning curve.

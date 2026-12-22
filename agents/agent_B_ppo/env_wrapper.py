@@ -35,6 +35,11 @@ from agents.agent_A_imitation.model import rgb_to_gray, FRAME_STACK  # noqa: E40
 
 PRIV_DIM = 8
 STUCK_FRAMES = 150      # training only: end the episode after this many frames without a new tile
+# Training-only shaping for the real goal. The car starts ON tile 0, so CarRacing's "95% of the tiles" rule never fires:
+# a lap only counts when EVERY tile was touched. The plain reward hardly notices one skipped tile (about 3 points).
+MISS_PENALTY = -10.0    # per tile the car has passed without touching it
+MAX_MISS_PER_STEP = 5
+LAP_BONUS = 50.0
 STUCK_PENALTY = -20.0   # = -0.2 per decision / (1 - 0.99): ending early is never better than driving on
 
 
@@ -119,6 +124,7 @@ class CarRacingPPOEnv(gym.Env):
         self._frames_used = 0
         self._last_tiles = self.env.tile_visited_count
         self._last_progress = 0
+        self._far = self._checked = self.missed_tiles = 0
         priv = privileged_features(self.env)
         return self._stack.copy(), {"priv": priv, "seed": use_seed}
 
@@ -140,12 +146,28 @@ class CarRacingPPOEnv(gym.Env):
         elif not (self.eval_mode or terminated or truncated) and self._frames_used - self._last_progress >= STUCK_FRAMES:
             total_reward += STUCK_PENALTY
             truncated = True
+        if not self.eval_mode:
+            total_reward += self._goal_shaping(bool(info.get("lap_finished", False)))
         gray = rgb_to_gray(obs)
         self._stack = np.concatenate([self._stack[1:], gray[None]], axis=0)
         priv = privileged_features(self.env)
         info["priv"] = priv
         info["lap_finished"] = bool(info.get("lap_finished", False))
         return self._stack.copy(), total_reward, bool(terminated), bool(truncated), info
+
+    def _goal_shaping(self, lap_finished: bool) -> float:
+        n = len(self.env.track)
+        xy = self.env._priv_track_xy  # set by privileged_features() in reset()
+        i = int(np.argmin(((xy - np.array(self.env.car.hull.position)) ** 2).sum(1)))
+        ahead = (i - self._far) % n
+        if ahead < 40 and self._far + ahead <= n:  # first round only, no jumps across the track
+            self._far += ahead
+        missed = 0
+        while self._checked < self._far - 4:  # 4 tiles of slack: the wheels may still touch them
+            missed += not self.env.road[self._checked].road_visited
+            self._checked += 1
+        self.missed_tiles += missed
+        return MISS_PENALTY * min(missed, MAX_MISS_PER_STEP) + (LAP_BONUS if lap_finished else 0.0)
 
     def close(self):
         self.env.close()
