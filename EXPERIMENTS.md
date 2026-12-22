@@ -241,3 +241,22 @@ dominating it (an eval episode costs ~15-17s real-env wall time; evaluating ever
 multiplied total wall time several-fold for no benefit this early in training). GPU headroom checked before
 launch (3.2 GB free, above the 2.5 GB floor) and monitored stable at ~2.6 GB free / 18-29% util through the
 first dozen updates — no sign of contention with whatever else is on the card tonight.
+
+## Agent B: ppo_v1 stopped, ppo_v2 started (2026-12-22, 20:48)
+
+ppo_v1 was stopped after about 100k decisions. Its training reward (-20) was no better than an untrained policy (-26).
+Code review found these problems; all are fixed in ppo_v2:
+
+1. Separate gas and brake outputs both start near 0.5 and the brake wins: mean speed 4 (12 train seeds, untrained policy).
+   One pedal axis (brake below 0.3, gas above): mean speed 19.
+2. The critic was given the privileged state AFTER the action, so the baseline depended on the action.
+3. All three envs used the same random seed and drove the same tracks in the same order.
+4. No reward scaling, and actor and critic gradients were clipped together, so a large value loss shrank the actor's step.
+5. Gymnasium's default NEXT_STEP autoreset adds one fake transition per episode; now SAME_STEP.
+6. Stuck cars drove on until frame 1000. Training episodes now end after 150 frames without a new tile (penalty -20, equal
+   to the discounted cost of standing still). Evaluation is not shortened.
+7. agent_template.py advanced the frame stack every frame, training only every second frame. Now identical: the template on
+   the real env reproduces the training-side evaluation exactly (2 seeds, action difference 0).
+
+Same number of decisions (98k): ppo_v1 reward -20, ppo_v2 +647 (training episodes, sampled actions). Several things changed at
+once, so this does not show how much each fix contributes. Curve of the stopped run: results/training_curves/ppo_v1_aborted.csv.

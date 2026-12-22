@@ -6,11 +6,11 @@ TRAINING only).
 Action convention: internally we sample x in [0,1]^3 from
 Beta(alpha_i, beta_i) per-dimension (never a raw Gaussian clipped/squashed --
 Beta is naturally bounded on [0,1], no tanh-squash log-prob correction
-needed). x is mapped to the env's actual action space only when calling
-env.step(): steer = 2*x[0]-1 (affine, constant Jacobian -- doesn't affect the
-PPO ratio since the SAME transform applies to old and new policy, so we
-keep log-probs in the un-transformed [0,1] "x-space" throughout rollout
-storage and the PPO update), gas = x[1], brake = x[2].
+needed). Log-probs stay in this [0,1] "x-space"; to_env_action() maps x to the
+env's action only when calling env.step(). x has TWO dimensions: steering and
+one pedal axis (brake below PEDAL_ZERO, gas above it). With separate gas and
+brake dimensions an untrained policy holds both at ~0.5, the brake wins and the
+car crawls (mean speed 4 vs 19 with one axis), so it never sees any reward.
 
 Architecture mirrors Agent A's SmallCNN deliberately where it's a neutral
 choice (frame-stack size, conv stem) just to have one less confound when
@@ -21,12 +21,24 @@ behavior cloning. No weight sharing and no warm start from Agent A's
 checkpoint -- the owner's explicit instruction, to keep the "two different
 algorithms" comparison honest.
 """
+import numpy as np
 import torch
 import torch.nn as nn
 from torch.distributions import Beta
 
 FRAME_STACK = 4
 IMG_SIZE = 96
+ACT_DIM = 2
+PEDAL_ZERO = 0.3
+MAX_BRAKE = 0.8  # >= 0.9 locks the wheels in car_dynamics.py
+
+
+def to_env_action(x: np.ndarray) -> np.ndarray:
+    """(..., 2) in [0,1] -> (..., 3) env action. agent_template.py has a copy: keep both identical."""
+    steer = 2.0 * x[..., 0] - 1.0
+    gas = np.clip((x[..., 1] - PEDAL_ZERO) / (1.0 - PEDAL_ZERO), 0.0, 1.0)
+    brake = MAX_BRAKE * np.clip((PEDAL_ZERO - x[..., 1]) / PEDAL_ZERO, 0.0, 1.0)
+    return np.stack([steer, gas, brake], axis=-1).astype(np.float32)
 
 
 def _cnn_trunk(in_channels: int) -> nn.Sequential:
@@ -51,8 +63,8 @@ class BetaActor(nn.Module):
         self.trunk = _cnn_trunk(in_channels)
         flat = _flat_dim(self.trunk, in_channels)
         self.fc = nn.Sequential(nn.Linear(flat, 256), nn.ReLU(inplace=True))
-        self.alpha_head = nn.Linear(256, 3)
-        self.beta_head = nn.Linear(256, 3)
+        self.alpha_head = nn.Linear(256, ACT_DIM)
+        self.beta_head = nn.Linear(256, ACT_DIM)
         self.softplus = nn.Softplus()
 
     def dist_params(self, x: torch.Tensor):

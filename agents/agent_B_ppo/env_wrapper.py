@@ -34,6 +34,8 @@ from common.fast_render import FastRenderCarRacing  # noqa: E402
 from agents.agent_A_imitation.model import rgb_to_gray, FRAME_STACK  # noqa: E402
 
 PRIV_DIM = 8
+STUCK_FRAMES = 150      # training only: end the episode after this many frames without a new tile
+STUCK_PENALTY = -20.0   # = -0.2 per decision / (1 - 0.99): ending early is never better than driving on
 
 
 def _wrap_to_pi(a):
@@ -84,20 +86,23 @@ class CarRacingPPOEnv(gym.Env):
 
     metadata = {"render_modes": []}
 
-    def __init__(self, seeds, action_repeat: int = 4, max_steps: int = 1000, eval_mode: bool = False):
+    def __init__(self, seeds, action_repeat: int = 4, max_steps: int = 1000, eval_mode: bool = False,
+                 rng_seed: int = 0):
         super().__init__()
         self.seeds = list(seeds)
         self.action_repeat = action_repeat
         self.max_steps = max_steps
         self.eval_mode = eval_mode
         self._seed_i = 0
-        self._rng = np.random.default_rng(0)
+        self._rng = np.random.default_rng(rng_seed)  # must differ per env, or all envs drive the same tracks
         self.env = FastRenderCarRacing(render_mode=None, continuous=True, domain_randomize=False)
         self.observation_space = gym.spaces.Box(0, 1, (FRAME_STACK, 96, 96), dtype=np.float32)
         self.action_space = gym.spaces.Box(np.array([-1, 0, 0], dtype=np.float32),
                                             np.array([1, 1, 1], dtype=np.float32))
         self._stack = None
         self._frames_used = 0
+        self._last_tiles = 0
+        self._last_progress = 0
 
     def _next_seed(self):
         if self.eval_mode:
@@ -112,6 +117,8 @@ class CarRacingPPOEnv(gym.Env):
         gray = rgb_to_gray(obs)
         self._stack = np.repeat(gray[None], FRAME_STACK, axis=0)
         self._frames_used = 0
+        self._last_tiles = self.env.tile_visited_count
+        self._last_progress = 0
         priv = privileged_features(self.env)
         return self._stack.copy(), {"priv": priv, "seed": use_seed}
 
@@ -128,6 +135,11 @@ class CarRacingPPOEnv(gym.Env):
             if terminated or truncated or self._frames_used >= self.max_steps:
                 truncated = truncated or (self._frames_used >= self.max_steps and not terminated)
                 break
+        if self.env.tile_visited_count > self._last_tiles:
+            self._last_tiles, self._last_progress = self.env.tile_visited_count, self._frames_used
+        elif not (self.eval_mode or terminated or truncated) and self._frames_used - self._last_progress >= STUCK_FRAMES:
+            total_reward += STUCK_PENALTY
+            truncated = True
         gray = rgb_to_gray(obs)
         self._stack = np.concatenate([self._stack[1:], gray[None]], axis=0)
         priv = privileged_features(self.env)

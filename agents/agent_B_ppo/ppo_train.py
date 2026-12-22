@@ -28,18 +28,20 @@ from torch.distributions import Beta
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT))
 from agents.agent_B_ppo.env_wrapper import CarRacingPPOEnv, PRIV_DIM  # noqa: E402
-from agents.agent_B_ppo.model import BetaActor, PrivilegedCritic, FRAME_STACK  # noqa: E402
+from agents.agent_B_ppo.model import ACT_DIM, FRAME_STACK, BetaActor, PrivilegedCritic, to_env_action  # noqa: E402
 from common.gpu_guard import pick_device  # noqa: E402
 
 
-def make_vec_env(num_envs, seeds, action_repeat, max_steps, eval_mode=False):
+def make_vec_env(num_envs, seeds, action_repeat, max_steps, eval_mode=False, rng_seed=0):
     if num_envs == 1:
-        env = CarRacingPPOEnv(seeds, action_repeat=action_repeat, max_steps=max_steps, eval_mode=eval_mode)
+        env = CarRacingPPOEnv(seeds, action_repeat=action_repeat, max_steps=max_steps, eval_mode=eval_mode,
+                              rng_seed=rng_seed)
         return _SyncWrapper([env])
     import gymnasium as gym
-    fns = [lambda: CarRacingPPOEnv(seeds, action_repeat=action_repeat, max_steps=max_steps, eval_mode=eval_mode)
-           for _ in range(num_envs)]
-    return gym.vector.AsyncVectorEnv(fns)
+    fns = [lambda i=i: CarRacingPPOEnv(seeds, action_repeat=action_repeat, max_steps=max_steps, eval_mode=eval_mode,
+                                       rng_seed=rng_seed + i) for i in range(num_envs)]
+    # SAME_STEP: the default NEXT_STEP mode inserts one fake transition (action ignored) after every episode
+    return gym.vector.AsyncVectorEnv(fns, autoreset_mode=gym.vector.AutoresetMode.SAME_STEP)
 
 
 class _SyncWrapper:
@@ -76,37 +78,35 @@ def _merge_infos(infos):
     return {"priv": priv}
 
 
-def collect_rollout(vec_env, actor, critic, device, obs, rollout_steps, ep_reward_tracker):
+def collect_rollout(vec_env, actor, critic, device, obs, priv, rollout_steps, ep_reward_tracker, reward_scale):
     num_envs = vec_env.num_envs
     obs_buf = np.zeros((rollout_steps, num_envs, FRAME_STACK, 96, 96), dtype=np.float32)
     priv_buf = np.zeros((rollout_steps, num_envs, PRIV_DIM), dtype=np.float32)
-    act_buf = np.zeros((rollout_steps, num_envs, 3), dtype=np.float32)  # x-space [0,1]
+    act_buf = np.zeros((rollout_steps, num_envs, ACT_DIM), dtype=np.float32)  # x-space [0,1]
     logp_buf = np.zeros((rollout_steps, num_envs), dtype=np.float32)
     rew_buf = np.zeros((rollout_steps, num_envs), dtype=np.float32)
     done_buf = np.zeros((rollout_steps, num_envs), dtype=np.float32)
     val_buf = np.zeros((rollout_steps, num_envs), dtype=np.float32)
 
-    priv = None
     for t in range(rollout_steps):
         obs_t = torch.from_numpy(obs).float().to(device)
         with torch.no_grad():
             dist: Beta = actor(obs_t)
             x = dist.sample().clamp(1e-4, 1 - 1e-4)
             logp = dist.log_prob(x).sum(-1)
+            # priv belongs to the state BEFORE the action; using the next one leaks the outcome into the baseline
+            val_buf[t] = critic(obs_t, torch.from_numpy(priv).float().to(device)).cpu().numpy()
+        priv_buf[t] = priv
         x_np = x.cpu().numpy()
-        env_action = np.stack([2 * x_np[:, 0] - 1, x_np[:, 1], x_np[:, 2]], axis=1).astype(np.float32)
+        env_action = to_env_action(x_np)
 
         obs_buf[t] = obs
         act_buf[t] = x_np
         logp_buf[t] = logp.cpu().numpy()
 
         next_obs, rew, term, trunc, infos = vec_env.step(env_action)
-        priv_now = infos["priv"]
-        priv_buf[t] = priv_now
-        with torch.no_grad():
-            val_buf[t] = critic(obs_t, torch.from_numpy(priv_now).float().to(device)).cpu().numpy()
-
-        rew_buf[t] = rew
+        priv = np.asarray(infos["priv"], dtype=np.float32)
+        rew_buf[t] = rew * reward_scale
         done_buf[t] = np.logical_or(term, trunc).astype(np.float32)
 
         for i in range(num_envs):
@@ -119,8 +119,8 @@ def collect_rollout(vec_env, actor, critic, device, obs, rollout_steps, ep_rewar
 
     with torch.no_grad():
         last_val = critic(torch.from_numpy(obs).float().to(device),
-                           torch.from_numpy(priv_buf[-1]).float().to(device)).cpu().numpy()
-    return obs, dict(obs=obs_buf, priv=priv_buf, act=act_buf, logp=logp_buf, rew=rew_buf,
+                           torch.from_numpy(priv).float().to(device)).cpu().numpy()
+    return obs, priv, dict(obs=obs_buf, priv=priv_buf, act=act_buf, logp=logp_buf, rew=rew_buf,
                       done=done_buf, val=val_buf, last_val=last_val)
 
 
@@ -151,12 +151,13 @@ def compute_gae(rollout, gamma, lam):
     return adv, ret
 
 
-def ppo_update(actor, critic, opt, rollout, adv, ret, device, clip_coef, epochs, minibatch_size, ent_coef, vf_coef):
+def ppo_update(actor, critic, opt, rollout, adv, ret, device, clip_coef, epochs, minibatch_size, ent_coef, vf_coef,
+               target_kl):
     T, N = rollout["rew"].shape
     B = T * N
     obs = torch.from_numpy(rollout["obs"].reshape(B, FRAME_STACK, 96, 96)).float().to(device)
     priv = torch.from_numpy(rollout["priv"].reshape(B, PRIV_DIM)).float().to(device)
-    act = torch.from_numpy(rollout["act"].reshape(B, 3)).float().to(device)
+    act = torch.from_numpy(rollout["act"].reshape(B, ACT_DIM)).float().to(device)
     old_logp = torch.from_numpy(rollout["logp"].reshape(B)).float().to(device)
     adv_t = torch.from_numpy(adv.reshape(B)).float().to(device)
     ret_t = torch.from_numpy(ret.reshape(B)).float().to(device)
@@ -165,6 +166,7 @@ def ppo_update(actor, critic, opt, rollout, adv, ret, device, clip_coef, epochs,
     idx = np.arange(B)
     last_pl = last_vl = last_ent = 0.0
     for _ in range(epochs):
+        kls = []
         np.random.shuffle(idx)
         for start in range(0, B, minibatch_size):
             mb = idx[start:start + minibatch_size]
@@ -183,15 +185,21 @@ def ppo_update(actor, critic, opt, rollout, adv, ret, device, clip_coef, epochs,
             loss = policy_loss - ent_coef * entropy + vf_coef * value_loss
             opt.zero_grad()
             loss.backward()
-            nn.utils.clip_grad_norm_(list(actor.parameters()) + list(critic.parameters()), 0.5)
+            # separate clipping: a large value loss must not shrink the actor's step
+            nn.utils.clip_grad_norm_(actor.parameters(), 0.5)
+            nn.utils.clip_grad_norm_(critic.parameters(), 0.5)
             opt.step()
             last_pl, last_vl, last_ent = policy_loss.item(), value_loss.item(), entropy.item()
-    return last_pl, last_vl, last_ent
+            with torch.no_grad():
+                kls.append(((ratio - 1) - (new_logp - old_logp[mb])).mean().item())
+        if np.mean(kls) > target_kl:
+            break
+    return last_pl, last_vl, last_ent, float(np.mean(kls))
 
 
 def evaluate(actor, device, seeds, action_repeat, max_steps=1000):
     env = CarRacingPPOEnv(seeds, action_repeat=action_repeat, max_steps=max_steps, eval_mode=True)
-    rewards = []
+    rewards, laps, frames = [], 0, []
     for _ in range(len(seeds)):
         obs, info = env.reset()
         total = 0.0
@@ -199,14 +207,16 @@ def evaluate(actor, device, seeds, action_repeat, max_steps=1000):
             with torch.no_grad():
                 x = actor.deterministic_action(torch.from_numpy(obs[None]).float().to(device))
             x_np = x.cpu().numpy()[0]
-            action = np.array([2 * x_np[0] - 1, x_np[1], x_np[2]], dtype=np.float32)
-            obs, rew, term, trunc, info = env.step(action)
+            obs, rew, term, trunc, info = env.step(to_env_action(x_np))
             total += rew
             if term or trunc:
                 break
         rewards.append(total)
+        if info["lap_finished"]:
+            laps += 1
+            frames.append(env._frames_used)
     env.close()
-    return float(np.mean(rewards)), float(np.std(rewards))
+    return float(np.mean(rewards)), float(np.std(rewards)), laps / len(seeds), float(np.mean(frames)) if frames else float("nan")
 
 
 def main():
@@ -214,7 +224,7 @@ def main():
     ap.add_argument("--run-name", required=True)
     ap.add_argument("--num-envs", type=int, default=1)
     ap.add_argument("--action-repeat", type=int, default=2)
-    ap.add_argument("--rollout-steps", type=int, default=512)
+    ap.add_argument("--rollout-steps", type=int, default=1024)
     ap.add_argument("--total-steps", type=int, default=2_000_000)
     ap.add_argument("--lr", type=float, default=3e-4)
     ap.add_argument("--gamma", type=float, default=0.99)
@@ -222,7 +232,9 @@ def main():
     ap.add_argument("--clip-coef", type=float, default=0.2)
     ap.add_argument("--epochs", type=int, default=4)
     ap.add_argument("--minibatch-size", type=int, default=256)
-    ap.add_argument("--ent-coef", type=float, default=0.001)
+    ap.add_argument("--ent-coef", type=float, default=0.005)
+    ap.add_argument("--reward-scale", type=float, default=0.1)
+    ap.add_argument("--target-kl", type=float, default=0.03)
     ap.add_argument("--vf-coef", type=float, default=0.5)
     ap.add_argument("--max-steps", type=int, default=1000)
     ap.add_argument("--eval-every", type=int, default=20, help="updates between evals")
@@ -249,6 +261,8 @@ def main():
 
     start_update = 0
     global_step = 0
+    wall_before = 0.0
+    best = (-1.0, -1e9)
     if ckpt_path.exists():
         ck = torch.load(ckpt_path, map_location=device)
         actor.load_state_dict(ck["actor"])
@@ -256,15 +270,19 @@ def main():
         opt.load_state_dict(ck["opt"])
         start_update = ck["update"] + 1
         global_step = ck["global_step"]
+        wall_before, best = ck["wall"], tuple(ck["best"])
         print(f"resumed from {ckpt_path} at update {start_update}, global_step {global_step}")
 
     if not metrics_path.exists():
         with open(metrics_path, "w", newline="") as f:
             csv.writer(f).writerow(["update", "global_step", "wall_time_s", "policy_loss", "value_loss",
-                                     "entropy", "mean_train_ep_reward", "eval_reward_mean", "eval_reward_std"])
+                                     "entropy", "approx_kl", "mean_train_ep_reward", "eval_reward_mean", "eval_reward_std",
+                                     "eval_lap_rate", "eval_frames_per_lap"])
 
-    vec_env = make_vec_env(args.num_envs, train_seeds, args.action_repeat, args.max_steps)
+    vec_env = make_vec_env(args.num_envs, train_seeds, args.action_repeat, args.max_steps,
+                           rng_seed=1000 * start_update)
     obs, infos = vec_env.reset()
+    priv = np.asarray(infos["priv"], dtype=np.float32)
     ep_tracker = EpRewardTracker(args.num_envs)
 
     steps_per_update = args.rollout_steps * args.num_envs
@@ -272,27 +290,40 @@ def main():
     t_start = time.perf_counter()
 
     for update in range(start_update, total_updates):
-        obs, rollout = collect_rollout(vec_env, actor, critic, device, obs, args.rollout_steps, ep_tracker)
+        for g in opt.param_groups:
+            g["lr"] = args.lr * max(0.1, 1.0 - update / total_updates)
+        obs, priv, rollout = collect_rollout(vec_env, actor, critic, device, obs, priv, args.rollout_steps, ep_tracker,
+                                             args.reward_scale)
         global_step += steps_per_update
         adv, ret = compute_gae(rollout, args.gamma, args.gae_lambda)
-        pl, vl, ent = ppo_update(actor, critic, opt, rollout, adv, ret, device, args.clip_coef,
-                                  args.epochs, args.minibatch_size, args.ent_coef, args.vf_coef)
+        pl, vl, ent, kl = ppo_update(actor, critic, opt, rollout, adv, ret, device, args.clip_coef,
+                                  args.epochs, args.minibatch_size, args.ent_coef, args.vf_coef, args.target_kl)
 
         mean_train_rew = float(np.mean(ep_tracker.finished[-20:])) if ep_tracker.finished else float("nan")
-        eval_mean = eval_std = float("nan")
-        if update % args.eval_every == 0:
-            eval_mean, eval_std = evaluate(actor, device, selection_seeds, args.action_repeat, args.max_steps)
+        eval_mean = eval_std = lap_rate = lap_frames = float("nan")
+        if (update + 1) % args.eval_every == 0:
+            eval_mean, eval_std, lap_rate, lap_frames = evaluate(actor, device, selection_seeds, args.action_repeat, args.max_steps)
 
-        wall = time.perf_counter() - t_start
+        wall = wall_before + time.perf_counter() - t_start
         print(f"update {update}/{total_updates} step={global_step} wall={wall:.1f}s "
-              f"pl={pl:.4f} vl={vl:.4f} ent={ent:.4f} train_rew={mean_train_rew:.1f} "
-              f"eval_rew={eval_mean:.1f}+-{eval_std:.1f}", flush=True)
+              f"pl={pl:.4f} vl={vl:.4f} ent={ent:.4f} kl={kl:.4f} train_rew={mean_train_rew:.1f} "
+              f"eval_rew={eval_mean:.1f}+-{eval_std:.1f} laps={lap_rate:.2f} frames={lap_frames:.0f}", flush=True)
 
         with open(metrics_path, "a", newline="") as f:
-            csv.writer(f).writerow([update, global_step, wall, pl, vl, ent, mean_train_rew, eval_mean, eval_std])
+            csv.writer(f).writerow([update, global_step, wall, pl, vl, ent, kl, mean_train_rew, eval_mean, eval_std,
+                                    lap_rate, lap_frames])
 
-        torch.save({"actor": actor.state_dict(), "critic": critic.state_dict(), "opt": opt.state_dict(),
-                    "update": update, "global_step": global_step}, ckpt_path)
+        improved = lap_rate == lap_rate and (lap_rate, eval_mean) > best
+        if improved:
+            best = (lap_rate, eval_mean)
+        state = {"actor": actor.state_dict(), "critic": critic.state_dict(), "opt": opt.state_dict(),
+                 "update": update, "global_step": global_step, "wall": wall, "best": best}
+        tmp = ckpt_path.with_suffix(".tmp")  # atomic: a kill during the write must not destroy the checkpoint
+        torch.save(state, tmp)
+        tmp.replace(ckpt_path)
+        if improved:
+            torch.save({"actor": actor.state_dict(), "update": update, "global_step": global_step,
+                        "eval": {"laps": lap_rate, "reward": eval_mean, "frames": lap_frames}}, run_dir / "best.pt")
 
     vec_env.close()
     print("done.")
