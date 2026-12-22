@@ -48,6 +48,22 @@ class ExpertParams:
     target_speed_up_alpha: float = 0.12    # EMA weight reacting to a higher target (accelerate gently)
     gas_steer_penalty: float = 0.5   # reduce gas when steering hard (anti wheel-spin)
 
+    # --- recovery mode (session 4): only active when clearly off-nominal, so
+    # normal driving (and all existing BC/DAgger labels generated under normal
+    # driving) is completely unaffected. Added because normal driving asks for
+    # v_max (~93 car-units) regardless of road contact -- on grass (much lower
+    # friction) that just spins the wheels -- and _nearest_index only searches
+    # a narrow +-window around the last known track index, so a large
+    # excursion can leave it locked onto the wrong point indefinitely.
+    recovery_grass_wheels: int = 2        # >= this many wheels off-road triggers recovery
+    recovery_heading_err: float = 1.0     # rad; |heading error vs normal target| above this triggers recovery
+    recovery_slip_angle: float = 0.9      # rad; |angle between heading and velocity| above this (at speed) triggers recovery
+    recovery_slip_min_speed: float = 5.0  # m/s; slip angle is meaningless near-stationary
+    recovery_lost_dist: float = 20.0      # car-units; nearest-index search result this far away means "lost" -> full search
+    recovery_target_speed: float = 18.0   # m/s; LOW target speed while recovering (tuned on train seeds, 10-25 sweep)
+    recovery_gas: float = 0.25            # fixed gentle gas while recovering (no curvature-based accel/brake logic)
+    recovery_lookahead_pts: int = 6       # track points ahead of the first unvisited tile to aim for (short, reachable)
+
 
 class PurePursuitExpert:
     def __init__(self, params: ExpertParams | None = None):
@@ -79,15 +95,48 @@ class PurePursuitExpert:
         self._prev_steer = 0.0
         self._target_speed_ema = self.p.v_max
 
-    def _nearest_index(self, pos: np.ndarray) -> int:
+    def _nearest_index(self, pos: np.ndarray, force_full: bool = False):
         # search a forward window around the last known index (track is a loop
-        # traversed monotonically); fall back to full search if lost.
+        # traversed monotonically); fall back to full search if lost, or if
+        # force_full is requested (recovery mode, or the windowed result was
+        # too far away to trust).
         n = self._n
-        window = 40
-        idxs = (self._last_idx + np.arange(-5, window)) % n
-        d2 = np.sum((self._track_xy[idxs] - pos) ** 2, axis=1)
-        best = idxs[np.argmin(d2)]
-        return int(best)
+        if not force_full:
+            window = 40
+            idxs = (self._last_idx + np.arange(-5, window)) % n
+            d2 = np.sum((self._track_xy[idxs] - pos) ** 2, axis=1)
+            best_local = int(np.argmin(d2))
+            best_dist = float(np.sqrt(d2[best_local]))
+            if best_dist <= self.p.recovery_lost_dist:
+                return int(idxs[best_local]), best_dist
+        # full search (either requested, or the windowed search was too far away)
+        d2_full = np.sum((self._track_xy - pos) ** 2, axis=1)
+        best_full = int(np.argmin(d2_full))
+        return best_full, float(np.sqrt(d2_full[best_full]))
+
+    @staticmethod
+    def _grass_wheels(raw_env) -> int:
+        return sum(1 for w in raw_env.car.wheels if len(w.tiles) == 0)
+
+    @staticmethod
+    def _slip_angle(vel: np.ndarray, angle: float) -> float:
+        speed = float(np.linalg.norm(vel))
+        if speed < 1e-3:
+            return 0.0
+        heading_vec = np.array([-np.sin(angle), np.cos(angle)])
+        vel_dir = vel / speed
+        cross = heading_vec[0] * vel_dir[1] - heading_vec[1] * vel_dir[0]
+        dot = float(np.clip(np.dot(heading_vec, vel_dir), -1.0, 1.0))
+        return float(np.arctan2(cross, dot))
+
+    def _find_first_unvisited(self, raw_env, start_idx: int) -> int:
+        n = self._n
+        road = raw_env.road
+        for k in range(n):
+            i = (start_idx + k) % n
+            if not road[i].road_visited:
+                return i
+        return start_idx  # everything visited (lap essentially done); harmless fallback
 
     def act(self, raw_env) -> np.ndarray:
         p = self.p
@@ -96,7 +145,7 @@ class PurePursuitExpert:
         vel = np.array(raw_env.car.hull.linearVelocity, dtype=np.float64)
         speed = float(np.linalg.norm(vel))
 
-        idx = self._nearest_index(pos)
+        idx, nearest_dist = self._nearest_index(pos)
         self._last_idx = idx
 
         lookahead = p.lookahead_base + p.lookahead_speed_gain * speed
@@ -108,6 +157,54 @@ class PurePursuitExpert:
         desired_heading = np.arctan2(-dx, dy)
         heading_err = wrap_to_pi(desired_heading - angle)
 
+        # --- decide whether to recover (checked BEFORE committing to the
+        # normal steer/speed computation below, using only quantities already
+        # computed above for free) ---
+        grass_wheels = self._grass_wheels(raw_env)
+        slip = self._slip_angle(vel, angle) if speed >= p.recovery_slip_min_speed else 0.0
+        lost = nearest_dist > p.recovery_lost_dist
+        recovering = (
+            grass_wheels >= p.recovery_grass_wheels
+            or abs(heading_err) >= p.recovery_heading_err
+            or abs(slip) >= p.recovery_slip_angle
+            or lost
+        )
+
+        if recovering:
+            # re-anchor on a FULL-TRACK search (not the narrow window, which is
+            # exactly what gets a badly-off-course car stuck pointing at the
+            # wrong place) and aim at the FIRST UNVISITED tile plus a short,
+            # reachable lookahead -- rejoining anywhere past it just skips that
+            # tile and loses the lap regardless of how "recovered" driving
+            # looks afterward.
+            full_idx, _ = self._nearest_index(pos, force_full=True)
+            target_tile = self._find_first_unvisited(raw_env, full_idx)
+            rec_target_idx = (target_tile + p.recovery_lookahead_pts) % self._n
+            rec_target = self._track_xy[rec_target_idx]
+            rdx, rdy = rec_target[0] - pos[0], rec_target[1] - pos[1]
+            rec_desired_heading = np.arctan2(-rdx, rdy)
+            rec_heading_err = wrap_to_pi(rec_desired_heading - angle)
+
+            steer_raw = float(np.clip(-p.k_heading * rec_heading_err, -1.0, 1.0))
+            delta = np.clip(steer_raw - self._prev_steer, -p.max_steer_rate, p.max_steer_rate)
+            steer = float(np.clip(self._prev_steer + delta, -1.0, 1.0))
+            self._prev_steer = steer
+            self._last_idx = full_idx
+            self._target_speed_ema = p.recovery_target_speed  # reset EMA so normal driving resumes cleanly once rejoined
+
+            speed_err = p.recovery_target_speed - speed
+            if speed_err > p.speed_deadband:
+                gas = float(np.clip(p.recovery_gas, 0.0, 1.0))
+                brake = 0.0
+            elif speed_err < -p.speed_deadband:
+                gas = 0.0
+                brake = float(np.clip(p.kp_brake * (-speed_err - p.speed_deadband), 0.0, 1.0))
+            else:
+                gas = 0.0
+                brake = 0.0
+            return np.array([steer, gas, brake], dtype=np.float32)
+
+        # --- normal driving: UNCHANGED from before recovery mode existed ---
         steer_raw = float(np.clip(-p.k_heading * heading_err, -1.0, 1.0))
         delta = np.clip(steer_raw - self._prev_steer, -p.max_steer_rate, p.max_steer_rate)
         steer = float(np.clip(self._prev_steer + delta, -1.0, 1.0))

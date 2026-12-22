@@ -60,17 +60,25 @@ episodes) and kept creeping up through generation 40.
 suspect the objective function isn't using the candidate at all before reaching for optimizer-level fixes
 (disabling stop criteria, raising sigma, etc.). A quick "run 2-3 wildly different configs by hand and diff the
 results" check would have caught this in under a minute instead of after a full wasted CMA run.
-**Status**: tuning finished. Final: CMA best on 6 tune seeds = 925.7. Verify on a disjoint 10-seed selection
-slice: reward mean=922.6 std=8.1, **100% laps completed**, tile_frac mean=1.00 — comfortably over gym's own
+**Status**: tuning finished. Final: CMA best on 6 tune seeds = 925.7. Verify on 10 more selection seeds:
+reward mean=922.6 std=8.1, **100% laps completed** on THESE 16 selection seeds — comfortably over gym's own
 "solved" bar (mean reward >900/100ep) and above every published baseline the brief lists (PPO 873.8±48, DQN
 872.5±134, SAC 787.7±120, World Models 906±21/915.9). Cross-checked under the REAL rendered env (not just the
-render-skipped training env) on a further-disjoint 20-seed slice: 10/11 episodes completed laps before the
+render-skipped training env) on a further 20 selection seeds: 10/11 episodes completed laps before the
 check script timed out (reward ~910-930, frames 694-873 per completed lap), one outright failure (seed
 862526022: reward 146.2, tile_frac 0.25, got stuck without crashing, ran out of the 1000-step budget) — roughly
 a 90% single-track success rate on this quick sample, consistent with the FastCarRacing verify number within
 noise. Accepted as the expert for phase-2 data collection; the occasional hard-track failure is expected for a
 v1 controller and is fine to carry into the BC data (DAgger rounds will show whether the student CNN needs to be
 more robust than its teacher, or whether the hard tracks need a second expert pass with different gains).
+
+**CORRECTION (session 4, per the owner's review)**: every number above (925.7 CMA fitness, 100% on 16 seeds,
+10/11 on 20 more seeds) was measured on `selection` seeds — the tune seeds AND the verify seeds are BOTH a
+subset of `common/seeds.json`'s `selection` list (confirmed programmatically), not a disjoint held-out set.
+**The expert's lap rate on fresh TRAIN seeds is ~96-97%, not 100%** (96.0% on 50 fresh train seeds in the
+speed-tradeoff experiment below, 97.0% on 200 fresh train seeds in the recovery-mode experiment later in this
+file) — cite the ~96-97% train-seed number as the expert's real reliability, not the 100%/10-11 figures above,
+which reflect selection seeds the tuning process itself was optimized against.
 
 Final tuned params are in `expert/best_params.json` (`"status": "done"`). Key values: `v_max=93.3` (vs the
 hand-picked v1 guess of 32 — confirms the hand tuning was leaving most of the car's ~100 units/s top speed on
@@ -183,7 +191,7 @@ judged only after at least one DAgger round, not taken as Agent A's real number.
 | heuristic baseline (session 1) | 227.7 | 157.6 | 0% (0/20 on a 10-seed subset) | n/a | 4/10 |
 | **bc_v1 (plain BC)** | 695.2 | 283.4 | **55% (11/20)** | 711.1 | 0 |
 | **bc_v2 (BC + 1 DAgger round)** | **875.0** | 167.6 | **90% (18/20)** | 764.4 | 0 |
-| expert (privileged, NOT comparable) | 922.6 | 8.1 | 100% | ~768 | 0 |
+| expert (privileged, NOT comparable; 100% was on selection seeds used for tuning, ~96-97% on fresh train seeds) | 922.6 | 8.1 | 100%† | ~768 | 0 |
 | published PPO (BRIEF.md, 1M steps) | 873.8 | 48 | — | — | — |
 | published DQN | 872.5 | 134 | — | — | — |
 | published SAC | 787.7 | 120 | — | — | — |
@@ -376,26 +384,29 @@ direction). bc_v2's failed seeds (8): 75074870, 515761573, 862526022, 1323103820
 1788834889, 1885099732.
 
 **bc_v3 fixed 4 of bc_v2's 8 failures** (75074870, 1323103820, 1702075077, 1707591214 — all now complete with
-rewards 910-923) **but broke 9 seeds that bc_v2 had completed fine** (88316800, 420404787, 578774078,
-607150564, 1238342891, 1438643110, 1452003886, 1717688737, 1765219660 — several of these are severe new
-regressions, e.g. seed 1438643110 drops from reward 919.6/lap=True to 139.3/lap=False). Net: -5 laps
-(37 vs 42). The two seeds forensically diagnosed earlier (EXPERIMENTS.md, "Forensic replay") split: 75074870
-is now fixed; 515761573 still fails in both versions (consistent with the expert-recovery finding above — if
-even the expert can rarely escape a severe excursion, it's unsurprising round 2's ordinary-DAgger data wasn't
-enough to teach the student to avoid entering a similarly severe state on this specific seed either).
+rewards 910-923) **and had 9 seeds fail that bc_v2 had completed fine** (88316800, 420404787, 578774078,
+607150564, 1238342891, 1438643110, 1452003886, 1717688737, 1765219660). Net raw count: -5 laps (37 vs 42).
+
+**CORRECTION (session 4, per the owner's review)**: "bc_v3 regressed" as stated above OVERCLAIMS what 13
+discordant pairs (9 broke, 4 fixed) actually show. Exact McNemar test on the discordant pairs: **p = 0.27** —
+not significant at any conventional threshold, so the 9-vs-4 split is consistent with noise, not a
+demonstrated regression. Separately, bc_v3's validation loss was STILL DECREASING at epoch 15 with a constant
+learning rate (no sign of plateauing), meaning it was likely undertrained rather than genuinely worse —
+15 epochs may simply not have been enough for this larger, 3-source combined dataset. **Correct statement**:
+bc_v3's apparent worse performance is not statistically distinguishable from bc_v2 given this sample size, and
+is plausibly an undertraining artifact rather than evidence that DAgger round 2 made the student worse.
 
 **Decision (per the owner's stated rule — "ship bc_v3 only if it completes more laps, or the same number
 faster")**: **bc_v3 is NOT shipped.** `submission/Group_XX/Imitation_CNN/` keeps bc_v2's weights, unchanged.
-`student_files/validate.py` re-confirmed passing with bc_v2 still in place.
-**Why this probably happened (hypothesis, not confirmed)**: round 2's data comes from a MUCH higher-success
-driving policy (95% completion) than round 1's did (bc_v1 completing only ~55-64%), so round 2 contributes
-proportionally fewer "mistake → correction" examples relative to "already-fine, just relabel the same good
-action" examples — training on the combined set may have diluted the correction signal round 1 provided
-relative to round 1 alone, without adding enough NEW correction signal from round 2's rarer mistakes to
-compensate. This is a hypothesis for a future session, not something resolved here — logged as an open
-question below rather than acted on without further evidence (e.g. comparing bc_v1+round1-only vs
-bc_v1+round1+round2, or weighting round-1 frames more heavily in the loss, would both be reasonable next
-experiments, if there's time before the freeze deadline.
+`student_files/validate.py` re-confirmed passing with bc_v2 still in place. **(session 4 note: with the
+McNemar p=0.27 and undertraining finding above, "not shipped" was still the RIGHT call procedurally — bc_v3
+did not clearly complete more laps, which is the stated bar — but the REASON is "not yet shown to be better,
+possibly just needs more epochs," not "DAgger round 2 made it worse.")**
+**Why bc_v3 looked worse (CORRECTED, session 4)**: ~~round 2's data comes from a MUCH higher-success driving
+policy... diluted the correction signal~~ — this dilution hypothesis is not needed to explain the result: an
+undertrained model (val loss still falling at epoch 15) naturally looks noisier/worse on held-out episodes
+than a model trained to convergence, and the 9-vs-4 split is within noise (p=0.27) anyway. The dilution idea
+remains plausible but is unconfirmed and no longer the leading explanation.
 
 ## 2026-12-22 (session 3) — Expert speed/reliability trade-off (task 4, train seeds, teacher NOT switched)
 
@@ -450,3 +461,62 @@ episodes: the missed-tile counter equals the unvisited tiles in 4 of 4 full roun
 for 3 expert laps. Evaluation uses the plain reward. Also changed: rollout 2048 per env (KL was at the limit in most updates),
 minibatch 512, evaluation on 20 selection seeds. Starts from the ppo_v2 weights at 1.35M decisions, budget 7M. The report has to
 show both stages in the learning curve.
+
+## 2026-12-22 (session 4) — Expert recovery mode: why it couldn't recover, the fix, and measured results
+
+**Why the expert had no recovery (root cause, per the owner's review)**: (1) normal driving always asks for
+`target_speed` computed from `v_max` (93.3) scaled down only by CURVATURE, never by road/grass contact — once
+off the road (much lower friction), the controller still requests a high speed, so the wheels spin rather than
+converting throttle into forward progress; (2) `_nearest_index` only ever searched a narrow forward window
+(-5..+40 track points from the last known index) — a large excursion can land the car far enough away that
+EVERY point in that window is still "nearest" only in a locally-wrong sense, and the controller stays locked
+onto a wrong target indefinitely since nothing ever triggered a wider search.
+
+**Fix** (`expert/expert_controller.py`, `ExpertParams` recovery_* fields): a recovery branch, computed AFTER
+the normal targeting math (so it costs nothing when inactive) and triggered when ANY of: >=2 wheels off-road,
+heading error vs the normal target >=1.0 rad, slip angle (angle between heading and velocity direction) >=0.9
+rad at speed >=5 m/s, or the windowed nearest-point search is itself >20 car-units away ("lost"). When
+triggered: re-anchor with a FULL track search (not the narrow window), find the FIRST tile the env's own
+`road[i].road_visited` says is still unvisited (not just "nearest point on the centerline" — rejoining
+anywhere PAST the first unvisited tile skips it, and per the "every tile" rule that loses the lap regardless
+of how good the driving looks afterward), aim at a short lookahead past that tile, and run a low, FIXED target
+speed + gentle gas (no curvature-based acceleration at all while recovering). **Normal driving is a completely
+separate, untouched code path** — verified bit-exact against the pre-recovery-mode controller on 5 seeds
+(0.0 max action difference over 646-851 steps each, including the two seeds forensically diagnosed in the
+"Forensic replay" entry above), so every existing BC/DAgger label generated before this session remains valid.
+
+**Tuning** (`expert/tune_recovery_speed.py`, `expert/tune_recovery_gas.py`): grid sweep on TRAIN seeds 1600-1660
+(disjoint from the official 52-case report below). `recovery_target_speed` swept {10,14,18,22,25}: monotonic
+12%→27%→36%→46%→48%, picked 25 (the top of the owner's suggested 10-25 range). `recovery_gas` swept at that
+speed, {0.25,0.40,0.55,0.70}: **non-monotonic, sharp cliff** — 48%→58%→3%→0%. Too much gas while still
+partially on low-friction grass apparently reintroduces a skid/loss-of-control rather than helping escape
+faster. Picked `recovery_gas=0.40` (58% on the tuning set).
+
+**Report 1 — same 52 induced-excursion cases as the pre-recovery-mode test** (`expert/test_recovery.py`,
+identical corner-detection + burst-injection logic, train seeds 900-960, confirmed to reproduce the exact same
+52 cases since normal-driving corner-detection is bit-identical): **35/52 (67%) now recover to a finished
+lap**, up from the pre-recovery-mode **1/52 (2%)**. Breakdown by burst length: 18f→69%, 20f→68%, 25f→65% (flat
+across severity, unlike before where it cratered with longer bursts). A few near-misses are visible in the
+raw data (e.g. seed 928011670: tile_frac 0.14→0.97, didn't quite reach every tile before the post-burst
+budget ran out) — real partial credit exists even among the "not finished" cases, not captured by the binary
+pass/fail count.
+
+**Report 2 — 200 FRESH train seeds (1700-1900), NO artificial perturbation, pure natural driving**
+(`expert/recovery_200seed_test.py`), same controller with recovery thresholds set unreachable ("before") vs
+the tuned values ("after"):
+
+| | laps completed | reward mean±std | mean frames/completed lap |
+|---|---|---|---|
+| before (recovery off) | 97.0% (194/200) | 909.9±85.4 | 766.7 |
+| after (recovery on) | 98.5% (197/200) | 922.6±7.9 | 768.8 |
+
+3 seeds fixed (1763776076, 1782251793, 1800657659), **0 seeds broken** — a clean, strictly-positive result
+with no detected downside even outside the artificially-induced test cases. Reward std dropped sharply
+(85.4→7.9), consistent with the handful of natural hard-slide failures being the main source of variance.
+Frames/completed lap barely moved (+2.1, ~0.3%) — recovery is a rare safety net, not something that changes
+normal-driving pace.
+
+**Decision: recovery works in clearly more than half of the induced-excursion cases (67% > 50%) — proceed to
+DAgger round 3 (task 2).** All data: `results/recovery_speed_sweep.json`, `results/recovery_gas_sweep.json`,
+`results/expert_recovery_test_BEFORE.json` (old 1/52 run, kept for the paired comparison),
+`results/expert_recovery_test.json` (new 35/52 run), `results/recovery_200seed_before_after.json`.

@@ -11,9 +11,18 @@
     "kp_brake": 0.13122521854356317,
     "target_speed_down_alpha": 0.11958396544400546,
     "target_speed_up_alpha": 0.040110389404196145,
-    "gas_steer_penalty": 0.6881637431621358
+    "gas_steer_penalty": 0.6881637431621358,
+    "recovery_grass_wheels": 2,
+    "recovery_heading_err": 1.0,
+    "recovery_slip_angle": 0.9,
+    "recovery_slip_min_speed": 5.0,
+    "recovery_lost_dist": 20.0,
+    "recovery_target_speed": 25.0,
+    "recovery_gas": 0.4,
+    "recovery_lookahead_pts": 6
   },
   "tune_fitness": 925.7166666666523,
+  "tune_seeds_NOTE": "tune_seeds and verify_seeds below are a subset of common/seeds.json's 'selection' list (confirmed programmatically) -- the CMA-ES driving-gains tuning and its verification were NOT done on a disjoint held-out set. The expert's actual lap rate on fresh TRAIN seeds is ~96% (50/50 and separately 48/50 samples, see EXPERIMENTS.md), not the 100% below -- cite 96% (train seeds) as the representative number, not this 100% (a selection-seed sample used for tuning itself).",
   "tune_seeds": [
     6592649,
     75074870,
@@ -36,5 +45,6 @@
   ],
   "verify_reward_mean": 922.5799999999872,
   "verify_lap_pct": 100.0,
-  "status": "done"
+  "status": "done",
+  "recovery_mode_added": "session 4: recovery_target_speed and recovery_gas tuned via grid sweep on TRAIN seeds 1600-1660 (disjoint from the 52-case report seeds 900-960); see EXPERIMENTS.md 'Recovery mode' entry for the full sweep and before/after numbers."
 }

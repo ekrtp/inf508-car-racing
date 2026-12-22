@@ -1,0 +1,522 @@
+[
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 2,
+    "tile_frac_at_burst": 0.5233333333333333,
+    "tile_frac_final": 0.56,
+    "tiles_gained_post_burst": 7,
+    "total_reward": -66.66666666668726,
+    "seed": 876823183,
+    "burst_len": 18
+  },
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 3,
+    "tile_frac_at_burst": 0.5233333333333333,
+    "tile_frac_final": 0.56,
+    "tiles_gained_post_burst": 7,
+    "total_reward": -66.66666666668726,
+    "seed": 876823183,
+    "burst_len": 20
+  },
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 4,
+    "tile_frac_at_burst": 0.5233333333333333,
+    "tile_frac_final": 0.55,
+    "tiles_gained_post_burst": 4,
+    "total_reward": -76.6666666666872,
+    "seed": 876823183,
+    "burst_len": 25
+  },
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 3,
+    "tile_frac_at_burst": 0.13357400722021662,
+    "tile_frac_final": 0.16606498194945848,
+    "tiles_gained_post_burst": 4,
+    "total_reward": -75.55956678699852,
+    "seed": 889171648,
+    "burst_len": 20
+  },
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 4,
+    "tile_frac_at_burst": 0.13357400722021662,
+    "tile_frac_final": 0.18411552346570398,
+    "tiles_gained_post_burst": 9,
+    "total_reward": -57.50902527075306,
+    "seed": 889171648,
+    "burst_len": 25
+  },
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 2,
+    "tile_frac_at_burst": 0.138801261829653,
+    "tile_frac_final": 0.17034700315457413,
+    "tiles_gained_post_burst": 6,
+    "total_reward": -71.07255520504219,
+    "seed": 894781664,
+    "burst_len": 18
+  },
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 3,
+    "tile_frac_at_burst": 0.138801261829653,
+    "tile_frac_final": 0.167192429022082,
+    "tiles_gained_post_burst": 5,
+    "total_reward": -74.22712933753431,
+    "seed": 894781664,
+    "burst_len": 20
+  },
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 4,
+    "tile_frac_at_burst": 0.138801261829653,
+    "tile_frac_final": 0.15141955835962145,
+    "tiles_gained_post_burst": 0,
+    "total_reward": -89.99999999999488,
+    "seed": 894781664,
+    "burst_len": 25
+  },
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 3,
+    "tile_frac_at_burst": 0.4797687861271676,
+    "tile_frac_final": 0.5173410404624278,
+    "tiles_gained_post_burst": 8,
+    "total_reward": -66.87861271678366,
+    "seed": 894801675,
+    "burst_len": 20
+  },
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 4,
+    "tile_frac_at_burst": 0.4797687861271676,
+    "tile_frac_final": 0.5086705202312138,
+    "tiles_gained_post_burst": 5,
+    "total_reward": -75.54913294799746,
+    "seed": 894801675,
+    "burst_len": 25
+  },
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 3,
+    "tile_frac_at_burst": 0.5888157894736842,
+    "tile_frac_final": 0.6217105263157895,
+    "tiles_gained_post_burst": 5,
+    "total_reward": -73.55263157896786,
+    "seed": 895896395,
+    "burst_len": 20
+  },
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 4,
+    "tile_frac_at_burst": 0.5888157894736842,
+    "tile_frac_final": 0.6348684210526315,
+    "tiles_gained_post_burst": 9,
+    "total_reward": -60.39473684212578,
+    "seed": 895896395,
+    "burst_len": 25
+  },
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 3,
+    "tile_frac_at_burst": 0.6734006734006734,
+    "tile_frac_final": 0.7037037037037037,
+    "tiles_gained_post_burst": 5,
+    "total_reward": -73.16498316500372,
+    "seed": 898528753,
+    "burst_len": 20
+  },
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 4,
+    "tile_frac_at_burst": 0.6734006734006734,
+    "tile_frac_final": 0.7003367003367004,
+    "tiles_gained_post_burst": 4,
+    "total_reward": -76.53198653200707,
+    "seed": 898528753,
+    "burst_len": 25
+  },
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 3,
+    "tile_frac_at_burst": 0.6698412698412698,
+    "tile_frac_final": 0.7142857142857143,
+    "tiles_gained_post_burst": 9,
+    "total_reward": -61.42857142859225,
+    "seed": 900862705,
+    "burst_len": 20
+  },
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 4,
+    "tile_frac_at_burst": 0.6698412698412698,
+    "tile_frac_final": 0.7015873015873015,
+    "tiles_gained_post_burst": 5,
+    "total_reward": -74.12698412700479,
+    "seed": 900862705,
+    "burst_len": 25
+  },
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 2,
+    "tile_frac_at_burst": 0.6366279069767442,
+    "tile_frac_final": 0.6656976744186046,
+    "tiles_gained_post_burst": 6,
+    "total_reward": -72.55813953490406,
+    "seed": 903125146,
+    "burst_len": 18
+  },
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 3,
+    "tile_frac_at_burst": 0.6366279069767442,
+    "tile_frac_final": 0.6627906976744186,
+    "tiles_gained_post_burst": 5,
+    "total_reward": -75.46511627909013,
+    "seed": 903125146,
+    "burst_len": 20
+  },
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 4,
+    "tile_frac_at_burst": 0.6366279069767442,
+    "tile_frac_final": 0.6482558139534884,
+    "tiles_gained_post_burst": 0,
+    "total_reward": -90.00000000002046,
+    "seed": 903125146,
+    "burst_len": 25
+  },
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 2,
+    "tile_frac_at_burst": 0.30498533724340177,
+    "tile_frac_final": 0.34017595307917886,
+    "tiles_gained_post_burst": 8,
+    "total_reward": -66.53958944282519,
+    "seed": 904025695,
+    "burst_len": 18
+  },
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 3,
+    "tile_frac_at_burst": 0.30498533724340177,
+    "tile_frac_final": 0.3313782991202346,
+    "tiles_gained_post_burst": 5,
+    "total_reward": -75.33724340176693,
+    "seed": 904025695,
+    "burst_len": 20
+  },
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 4,
+    "tile_frac_at_burst": 0.30498533724340177,
+    "tile_frac_final": 0.9266862170087976,
+    "tiles_gained_post_burst": 208,
+    "total_reward": 519.9706744867772,
+    "seed": 904025695,
+    "burst_len": 25
+  },
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 2,
+    "tile_frac_at_burst": 0.653250773993808,
+    "tile_frac_final": 0.6873065015479877,
+    "tiles_gained_post_burst": 7,
+    "total_reward": -68.32817337463337,
+    "seed": 912237415,
+    "burst_len": 18
+  },
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 3,
+    "tile_frac_at_burst": 0.653250773993808,
+    "tile_frac_final": 0.6811145510835913,
+    "tiles_gained_post_burst": 5,
+    "total_reward": -74.52012383902968,
+    "seed": 912237415,
+    "burst_len": 20
+  },
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 4,
+    "tile_frac_at_burst": 0.653250773993808,
+    "tile_frac_final": 0.6656346749226006,
+    "tiles_gained_post_burst": 0,
+    "total_reward": -90.00000000002046,
+    "seed": 912237415,
+    "burst_len": 25
+  },
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 2,
+    "tile_frac_at_burst": 0.15570934256055363,
+    "tile_frac_final": 0.1903114186851211,
+    "tiles_gained_post_burst": 6,
+    "total_reward": -69.23875432525443,
+    "seed": 912400195,
+    "burst_len": 18
+  },
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 3,
+    "tile_frac_at_burst": 0.15570934256055363,
+    "tile_frac_final": 0.18339100346020762,
+    "tiles_gained_post_burst": 4,
+    "total_reward": -76.15916955016792,
+    "seed": 912400195,
+    "burst_len": 20
+  },
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 4,
+    "tile_frac_at_burst": 0.15570934256055363,
+    "tile_frac_final": 0.1695501730103806,
+    "tiles_gained_post_burst": 0,
+    "total_reward": -89.99999999999488,
+    "seed": 912400195,
+    "burst_len": 25
+  },
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 2,
+    "tile_frac_at_burst": 0.1643835616438356,
+    "tile_frac_final": 0.1917808219178082,
+    "tiles_gained_post_burst": 4,
+    "total_reward": -76.30136986300857,
+    "seed": 913188684,
+    "burst_len": 18
+  },
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 3,
+    "tile_frac_at_burst": 0.1643835616438356,
+    "tile_frac_final": 0.18493150684931506,
+    "tiles_gained_post_burst": 2,
+    "total_reward": -83.15068493150173,
+    "seed": 913188684,
+    "burst_len": 20
+  },
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 4,
+    "tile_frac_at_burst": 0.1643835616438356,
+    "tile_frac_final": 0.1780821917808219,
+    "tiles_gained_post_burst": 0,
+    "total_reward": -89.99999999999488,
+    "seed": 913188684,
+    "burst_len": 25
+  },
+  {
+    "outcome": "lap_finished",
+    "grass_post_burst": 4,
+    "tile_frac_at_burst": 0.5813148788927336,
+    "tile_frac_final": 1.0,
+    "tiles_gained_post_burst": 115,
+    "total_reward": 320.723875432511,
+    "seed": 913690484,
+    "burst_len": 25
+  },
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 2,
+    "tile_frac_at_burst": 0.14705882352941177,
+    "tile_frac_final": 0.18382352941176472,
+    "tiles_gained_post_burst": 6,
+    "total_reward": -67.94117647058314,
+    "seed": 919948597,
+    "burst_len": 18
+  },
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 3,
+    "tile_frac_at_burst": 0.14705882352941177,
+    "tile_frac_final": 0.18382352941176472,
+    "tiles_gained_post_burst": 6,
+    "total_reward": -67.94117647058314,
+    "seed": 919948597,
+    "burst_len": 20
+  },
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 4,
+    "tile_frac_at_burst": 0.14705882352941177,
+    "tile_frac_final": 0.16176470588235295,
+    "tiles_gained_post_burst": 0,
+    "total_reward": -89.99999999999488,
+    "seed": 919948597,
+    "burst_len": 25
+  },
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 2,
+    "tile_frac_at_burst": 0.1412639405204461,
+    "tile_frac_final": 0.17472118959107807,
+    "tiles_gained_post_burst": 5,
+    "total_reward": -71.41263940519934,
+    "seed": 921534142,
+    "burst_len": 18
+  },
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 3,
+    "tile_frac_at_burst": 0.1412639405204461,
+    "tile_frac_final": 0.17843866171003717,
+    "tiles_gained_post_burst": 6,
+    "total_reward": -67.69516728624023,
+    "seed": 921534142,
+    "burst_len": 20
+  },
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 4,
+    "tile_frac_at_burst": 0.1412639405204461,
+    "tile_frac_final": 0.17100371747211895,
+    "tiles_gained_post_burst": 4,
+    "total_reward": -75.13011152415845,
+    "seed": 921534142,
+    "burst_len": 25
+  },
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 2,
+    "tile_frac_at_burst": 0.5218978102189781,
+    "tile_frac_final": 0.5620437956204379,
+    "tiles_gained_post_burst": 7,
+    "total_reward": -64.45255474454592,
+    "seed": 922236734,
+    "burst_len": 18
+  },
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 3,
+    "tile_frac_at_burst": 0.5218978102189781,
+    "tile_frac_final": 0.5547445255474452,
+    "tiles_gained_post_burst": 5,
+    "total_reward": -71.75182481753865,
+    "seed": 922236734,
+    "burst_len": 20
+  },
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 4,
+    "tile_frac_at_burst": 0.5218978102189781,
+    "tile_frac_final": 0.5474452554744526,
+    "tiles_gained_post_burst": 3,
+    "total_reward": -79.05109489053137,
+    "seed": 922236734,
+    "burst_len": 25
+  },
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 2,
+    "tile_frac_at_burst": 0.125,
+    "tile_frac_final": 0.1597222222222222,
+    "tiles_gained_post_burst": 6,
+    "total_reward": -69.16666666666177,
+    "seed": 923806936,
+    "burst_len": 18
+  },
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 4,
+    "tile_frac_at_burst": 0.125,
+    "tile_frac_final": 0.15625,
+    "tiles_gained_post_burst": 5,
+    "total_reward": -72.63888888888403,
+    "seed": 923806936,
+    "burst_len": 20
+  },
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 4,
+    "tile_frac_at_burst": 0.125,
+    "tile_frac_final": 0.1388888888888889,
+    "tiles_gained_post_burst": 0,
+    "total_reward": -89.9999999999952,
+    "seed": 923806936,
+    "burst_len": 25
+  },
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 2,
+    "tile_frac_at_burst": 0.13934426229508196,
+    "tile_frac_final": 0.18442622950819673,
+    "tiles_gained_post_burst": 7,
+    "total_reward": -61.31147540983093,
+    "seed": 926236327,
+    "burst_len": 18
+  },
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 3,
+    "tile_frac_at_burst": 0.13934426229508196,
+    "tile_frac_final": 0.18442622950819673,
+    "tiles_gained_post_burst": 7,
+    "total_reward": -61.31147540983093,
+    "seed": 926236327,
+    "burst_len": 20
+  },
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 4,
+    "tile_frac_at_burst": 0.13934426229508196,
+    "tile_frac_final": 0.1762295081967213,
+    "tiles_gained_post_burst": 5,
+    "total_reward": -69.50819672130635,
+    "seed": 926236327,
+    "burst_len": 25
+  },
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 3,
+    "tile_frac_at_burst": 0.14195583596214512,
+    "tile_frac_final": 0.17981072555205047,
+    "tiles_gained_post_burst": 7,
+    "total_reward": -67.91798107255008,
+    "seed": 928011670,
+    "burst_len": 20
+  },
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 4,
+    "tile_frac_at_burst": 0.14195583596214512,
+    "tile_frac_final": 0.17665615141955837,
+    "tiles_gained_post_burst": 6,
+    "total_reward": -71.07255520504219,
+    "seed": 928011670,
+    "burst_len": 25
+  },
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 2,
+    "tile_frac_at_burst": 0.1624548736462094,
+    "tile_frac_final": 0.19494584837545126,
+    "tiles_gained_post_burst": 5,
+    "total_reward": -71.94945848374942,
+    "seed": 932174587,
+    "burst_len": 18
+  },
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 3,
+    "tile_frac_at_burst": 0.1624548736462094,
+    "tile_frac_final": 0.19494584837545126,
+    "tiles_gained_post_burst": 5,
+    "total_reward": -71.94945848374942,
+    "seed": 932174587,
+    "burst_len": 20
+  },
+  {
+    "outcome": "lap_not_finished",
+    "grass_post_burst": 4,
+    "tile_frac_at_burst": 0.1624548736462094,
+    "tile_frac_final": 0.17689530685920576,
+    "tiles_gained_post_burst": 0,
+    "total_reward": -89.99999999999488,
+    "seed": 932174587,
+    "burst_len": 25
+  }
+]
