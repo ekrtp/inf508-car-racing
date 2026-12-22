@@ -1,0 +1,3 @@
+# Placeholder requirements for Imitation_CNN (currently a numpy-only pixel
+# heuristic). Will add torch (CPU) once the trained CNN replaces this.
+numpy

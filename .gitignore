@@ -5,3 +5,8 @@ runs/
 data/
 *.log
 *.mp4
+*.npz
+# training checkpoints under runs/ only; submission/ weights are NOT excluded
+runs/**/*.pt
+runs/**/*.onnx
+
