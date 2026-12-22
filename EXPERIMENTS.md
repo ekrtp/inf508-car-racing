@@ -188,14 +188,21 @@ judged only after at least one DAgger round, not taken as Agent A's real number.
 | published DQN | 872.5 | 134 | — | — | — |
 | published SAC | 787.7 | 120 | — | — | — |
 
-One DAgger round alone (not even a full loop of several rounds) moved Agent A from "nails it half the time,
-times out the other half" (0 outright crashes either way — the failure mode is running out of the 1000-step
-budget mid-track, not driving off-road) to 90% lap completion and a reward mean that now edges past the
-published DQN and SAC numbers and is within noise of published PPO. predict() cost ~1.4-1.5 ms/call on CPU
-(1 thread) both times — negligible, well within any reasonable inference budget.
+One DAgger round alone (not even a full loop of several rounds) moved Agent A from 55% to 90% lap completion
+and a reward mean that now edges past the published DQN and SAC numbers and is within noise of published PPO.
+predict() cost ~1.4-1.5 ms/call on CPU (1 thread) both times — negligible, well within any reasonable
+inference budget.
 **Decision**: `bc_v2` wired into `submission/Group_XX/Imitation_CNN/` (passes `validate.py`). A second DAgger
-round is the clear next lever (2/20 failures remain) if there's time before the freeze deadline; logged as an
-open question above rather than assumed to be worth it without measuring.
+round is the clear next lever (2/20 failures remain on the 20-seed sample) if there's time before the freeze
+deadline.
+**CORRECTION (2026-12-22 session 3, see the forensic-replay entry below)**: this entry originally described
+the 2 bc_v2 failures as "running out of the 1000-step budget mid-track, not driving off-road" — that was
+WRONG, found by actually replaying the failing episodes instead of inferring the cause from `terminated=False,
+truncated=True`. Both failures are unrecovered SPINS into the grass infield after a fast corner, which happen
+to not trigger the env's own off-playfield termination (that only fires on leaving the much larger PLAYFIELD
+boundary, not on leaving the ROAD onto grass) — so the episode just sits truncated at step 1000 looking
+superficially like "ran out of time," when the real failure happened hundreds of steps earlier. See below for
+the full replay.
 **Note on the whole run**: Agent A's BC/DAgger training ran on a mix of CPU and GPU this session — see the
 next entry, since switching devices mid-run produced a real, measured, counter-intuitive finding about where
 this particular workload's bottleneck actually is.
@@ -260,3 +267,162 @@ Code review found these problems; all are fixed in ppo_v2:
 
 Same number of decisions (98k): ppo_v1 reward -20, ppo_v2 +647 (training episodes, sampled actions). Several things changed at
 once, so this does not show how much each fix contributes. Curve of the stopped run: results/training_curves/ppo_v1_aborted.csv.
+
+## 2026-12-22 (session 3) — Forensic replay of bc_v2's two selection-seed failures
+
+**What**: `expert/replay_failures.py` replays seeds 515761573 and 75074870 (the two bc_v2 selection-seed
+episodes that don't complete a lap) through the real unmodified env with bc_v2's actual submitted
+`agent.py`, logging privileged telemetry every frame purely for diagnosis (tile count, car speed/angular
+velocity, per-wheel grass contact, nearest-track-point lateral offset and heading error) — never used to
+drive or train, only to read after the fact where tile progress stops and what the physics were doing then.
+Saved observation-frame PNGs bracketing the stall to `results/evidence/<seed>/`, inspected visually.
+
+**Result — seed 515761573** (ends at tile 83/300 ≈ 28%, episode runs the full 1000 steps,
+`terminated=False truncated=True`): tile progress is fine and FAST through step 258 (speed ~68 units/s,
+hard steering through a sharp turn). Tile 83 is the LAST one ever gained. Starting at step 260, wheels begin
+losing road contact (`grass_wheels` 0→2→4 by step 263) and heading error relative to the track's local
+direction grows essentially without bound (-87°→-177° by step 278, then wraps through +177°→...→ full
+rotations for the rest of the episode) while angular velocity stays elevated and mostly one-signed
+(+3.2 to +6.2 rad/s) all the way to step 1000. Visually (saved frames): at step 258 the car is already at
+the road's edge with the curve visibly bending away to its right while the car continues straight; by step
+280 it's fully surrounded by grass with no road visible in frame; at step 988 (12 steps from the end) it is
+STILL stranded deep in the grass infield, isolated from any road pixels. Speed decays from 68 to ~11 over
+the stall (grass friction, not a deliberate stop). **Diagnosis: the car cuts straight off the apex of a fast
+turn at tile 83, all four wheels leave the road, and it enters a sustained SPIN in the grass infield that the
+policy never recovers from for the remaining ~740 frames** — not a benign "ran out of time."
+
+**Result — seed 75074870** (ends at tile 252/315 ≈ 80%, also the full 1000 steps,
+`terminated=False truncated=True`): tile progress is good through step 979 (last tile gained there). From
+974 onward, steering is pinned hard left (-0.92 to -1.00) for an extended stretch while angular velocity
+reverses sign mid-turn (-2.55 at step 974 → +3.98 by step 997 — a classic oversteer/skid signature, not a
+smooth continued turn), and `grass_wheels` climbs 1→2→3→4 over the same window. Speed keeps INCREASING
+through the stall (21.6→34.9 units/s) even as gas is also increasing (0.19→0.72) with all four wheels on
+grass — consistent with wheel-spin (grass friction ≈0.6x road friction per `car_dynamics.py`, so flooring the
+throttle off-road doesn't convert to track progress). Visually: at step 979 the car is already angled across
+the road/grass boundary, sliding off tangentially rather than perpendicular; by step 999 it's sitting in a
+grass pocket between two diagonal road strips, consistent with cutting across the apex of a tight corner and
+ending up in the infield rather than following the road around it. **Diagnosis: oversteer/skid while
+cutting a tight corner under sustained hard steering + rising throttle, ending in a grass-bound wheel-spin
+that never finds its way back to the road** — same family of failure as the other seed (fast-corner traction
+loss → unrecovered off-track spin), different track geometry.
+
+**Both failures are exactly the modes the assignment brief explicitly warned about** ("steering oscillation,
+wheel-spin when accelerating in turns, and recovery after leaving the road") — not an artifact of the 1000-
+step cap. The STATE.md/EXPERIMENTS.md wording claiming "running out of the 1000-step budget... not driving
+off-road" was WRONG and has been corrected above; the budget just happens to be what eventually ends these
+episodes, 700+ and 20+ frames respectively after the actual, unrecovered failure.
+
+**Why this matters for DAgger round 2**: bc_v2's training data (original BC + round-1 DAgger, where the
+"visited states" come from bc_v1's own rollout) apparently never included a SUSTAINED, severe, all-four-
+wheels-on-grass post-spin state held for many consecutive frames — if it had, the student would have at
+least SOME exposure to what recovering from one looks like, rather than oscillating ineffectually for the
+entire remainder of the episode. This directly motivates checking whether deliberately manufacturing such
+states (short perturbation bursts, not trained on, followed by the EXPERT demonstrating recovery, which WOULD
+be trained on) is viable for round 2 — see the next entry for whether the expert can actually do that.
+
+## 2026-12-22 (session 3) — Does the expert itself recover from a genuine off-road excursion? (checked BEFORE building the augmentation pipeline, per instruction)
+
+**What**: `expert/test_recovery.py`. Drove the tuned expert (via `FastCarRacing(render=False)`, privileged
+state, no pixels needed) until it was genuinely mid-corner — own steer command ≥0.8 AND the car already
+physically rotating (`|angular_velocity|≥1.0`, not just pure-pursuit's lookahead anticipating a turn before
+the heading has changed) AND speed ≥30 — then overrode the action to straight-ahead + full throttle (the
+actual mechanism behind both real bc_v2 failures: failing to turn through a fast corner) for a short burst
+(13-25 frames, swept), discarding trials where the burst didn't produce a genuine excursion (<2 wheels off
+the road). Then handed control BACK to the expert for an INDEPENDENT, generous budget (900 more frames, not
+sharing the original 1000-step episode limit, to avoid conflating "did it fit in the remaining budget" with
+"can it recover at all") and checked whether the rest of the lap still got completed.
+**Why**: the owner's explicit instruction — "Check first that the expert itself recovers from such states; if
+it does not, its labels there are useless" — before spending collection time generating perturbation-labeled
+training data from states the expert can't actually demonstrate escaping.
+**Result**: **1/52 (2%) of genuine excursions (≥2 wheels off-road for 13-25 frames at corner speed) led to a
+completed lap afterward.** Broken down by burst length: 18 frames → 0/13 (0%), 20 frames → 0/19 (0%), 25
+frames → 1/20 (5%). The typical outcome is NOT "stuck motionless" — tile fraction creeps forward very slowly
+(e.g. 0.14→0.17, 0.52→0.56 — roughly 10-12 tiles gained over the entire 900-frame recovery budget, vs the
+expert's normal pace of ~300 tiles in 768 frames, about 35x slower) — the car is trapped in a confined grass
+pocket making only incidental progress, not actually resuming controlled driving. A couple of trials (2/52) DID
+escape cleanly and go on to large positive rewards (320.7 and, in an earlier less-isolated version of this
+test, 515.9) — so recovery isn't literally impossible, just rare, and I have no principled way yet to tell in
+advance which excursions are in the escapable minority.
+**Decision**: do NOT build the perturbation-burst DAgger augmentation the original plan called for — the
+expert cannot reliably demonstrate the recovery behavior we'd want to teach from genuinely severe (≥2-wheel,
+sustained) off-road states, so per the owner's own stated criterion its labels there would be useless (worse:
+training on 98% "crawls, barely moving" labels could actively teach the student that's an acceptable response
+to being off-road). **DAgger round 2 proceeds as standard DAgger instead** (fresh train seeds, student drives,
+expert relabels every frame it visits, same method as round 1, no synthetic perturbation) — this still helps
+indirectly, by exposing the student to more labeled examples of the APPROACH to fast corners (where the
+expert's label is "brake earlier/harder"), which is the actual lever available here: prevent the entry into
+the unrecoverable state, since escaping it isn't reliably available even to the privileged expert.
+
+## 2026-12-22 (session 3) — DAgger round 2: standard DAgger, fresh seeds — REGRESSES overall, bc_v3 NOT shipped
+
+**What**: `agents/agent_A_imitation/dagger_collect.py` with bc_v2 as the driving policy, on fresh `train`
+seeds 400-500 (disjoint from BC's 0-299 and round 1's 300-399) — 100 episodes, 78,953 frames, expert relabels
+every frame bc_v2 visits. bc_v2 completed 95/100 (95%) laps while generating this data (informative on its own:
+consistent with the ~84-90% range seen elsewhere, not the inflated 20-seed 90% sample). Retrained from scratch
+on ALL data combined (original BC + round 1 + round 2 = 394,230 frames) for 15 epochs → `bc_v3`. Evaluated
+**bc_v2 and bc_v3 on ALL 50 `selection` seeds** (not 20 — per the owner: 20 is too few to separate 90% from
+95%), same seeds, same real unmodified env, paired per-seed comparison.
+**Result** (n=50 both, paired):
+
+| | reward mean±std | median | min | p5 | laps completed | frames/completed lap |
+|---|---|---|---|---|---|---|
+| bc_v2 | 832.8±221.4 | 918.5 | 152.3 | 195.0 | **84.0% (42/50)** | 783.9 |
+| bc_v3 | 800.6±251.8 | 918.5 | 138.2 | 163.1 | **74.0% (37/50)** | 779.6 |
+
+The first thing the full 50-seed run revealed, independent of bc_v3: **bc_v2's real selection-set lap rate is
+84% (42/50), not the 90% (18/20) the original 20-seed sample suggested** — exactly the owner's warning that
+20 seeds is too few to separate 90% from 95% (it also wasn't enough to separate 90% from 84%, in the other
+direction). bc_v2's failed seeds (8): 75074870, 515761573, 862526022, 1323103820, 1702075077, 1707591214,
+1788834889, 1885099732.
+
+**bc_v3 fixed 4 of bc_v2's 8 failures** (75074870, 1323103820, 1702075077, 1707591214 — all now complete with
+rewards 910-923) **but broke 9 seeds that bc_v2 had completed fine** (88316800, 420404787, 578774078,
+607150564, 1238342891, 1438643110, 1452003886, 1717688737, 1765219660 — several of these are severe new
+regressions, e.g. seed 1438643110 drops from reward 919.6/lap=True to 139.3/lap=False). Net: -5 laps
+(37 vs 42). The two seeds forensically diagnosed earlier (EXPERIMENTS.md, "Forensic replay") split: 75074870
+is now fixed; 515761573 still fails in both versions (consistent with the expert-recovery finding above — if
+even the expert can rarely escape a severe excursion, it's unsurprising round 2's ordinary-DAgger data wasn't
+enough to teach the student to avoid entering a similarly severe state on this specific seed either).
+
+**Decision (per the owner's stated rule — "ship bc_v3 only if it completes more laps, or the same number
+faster")**: **bc_v3 is NOT shipped.** `submission/Group_XX/Imitation_CNN/` keeps bc_v2's weights, unchanged.
+`student_files/validate.py` re-confirmed passing with bc_v2 still in place.
+**Why this probably happened (hypothesis, not confirmed)**: round 2's data comes from a MUCH higher-success
+driving policy (95% completion) than round 1's did (bc_v1 completing only ~55-64%), so round 2 contributes
+proportionally fewer "mistake → correction" examples relative to "already-fine, just relabel the same good
+action" examples — training on the combined set may have diluted the correction signal round 1 provided
+relative to round 1 alone, without adding enough NEW correction signal from round 2's rarer mistakes to
+compensate. This is a hypothesis for a future session, not something resolved here — logged as an open
+question below rather than acted on without further evidence (e.g. comparing bc_v1+round1-only vs
+bc_v1+round1+round2, or weighting round-1 frames more heavily in the loss, would both be reasonable next
+experiments, if there's time before the freeze deadline.
+
+## 2026-12-22 (session 3) — Expert speed/reliability trade-off (task 4, train seeds, teacher NOT switched)
+
+**What**: `curve_speed_gain` sets how hard the expert brakes for curvature (`target_speed =
+v_max / (1 + curve_speed_gain * curvature)` — LOWER gain = higher allowed corner speed). Swept
+`curve_speed_gain` down to {0.85x, 0.7x, 0.55x, 0.4x} of the shipped tuned value (3.09), measured on 50 fresh
+`train` seeds (seeds 1200-1250, unused elsewhere this session), real reward/laps/frames via
+`FastCarRacing(render=False)` (cheap, no pixels needed, same approach as CMA-ES tuning).
+**Result**:
+
+| variant | reward mean±std | laps completed | mean frames/completed lap |
+|---|---|---|---|
+| baseline (shipped) | 893.1±147.5 | 96.0% (48/50) | 768.2 |
+| curve_speed_gain ×0.85 | 685.0±325.6 | 60.0% (30/50) | 734.2 |
+| curve_speed_gain ×0.7 | 604.0±330.5 | 44.0% (22/50) | 690.5 |
+| curve_speed_gain ×0.55 | 389.4±316.7 | 18.0% (9/50) | 674.8 |
+| curve_speed_gain ×0.4 | 20.6±43.3 | 0.0% (0/50) | n/a |
+
+Two things worth noting: (1) the shipped expert itself is 96% (48/50) on this FRESH train-seed slice, not
+literally 100% — its earlier "100% on a 10-seed selection slice" result was on a smaller sample, same lesson
+as bc_v2's 20-vs-50-seed gap above. (2) The speed/reliability trade-off is immediate and steep: even the
+mildest tested change (15% higher allowed corner speed) nearly HALVES completion (96%→60%), for a gain of
+only ~34 frames (768→734, ~4.4%) on the laps that still complete. There is no tested regime where completion
+stays near-100% while getting meaningfully faster — it degrades fast and close to monotonically.
+**Decision (per instruction, NOT switching teachers without telling the owner)**: recommend keeping the
+currently-tuned expert as the data-generation teacher — the trade-off curve shows no attractive middle
+ground, and the assignment's objective is lexicographic (finish every lap, THEN minimize frames), so trading
+away ~36 percentage points of completion for a ~4% frame-count improvement is the wrong direction even before
+accounting for how that unreliability would propagate into noisier DAgger labels for Agent A. **This is a
+recommendation only — the owner should confirm before any teacher change actually happens.**

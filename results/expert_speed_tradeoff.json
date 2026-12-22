@@ -1,0 +1,42 @@
+{
+  "baseline (shipped)": {
+    "reward_mean": 893.1268734921005,
+    "reward_std": 147.45378039414382,
+    "laps_pct": 96.0,
+    "n_laps": 48,
+    "n": 50,
+    "mean_frames_completed": 768.1875
+  },
+  "curve_speed_gain x0.85": {
+    "reward_mean": 685.021255775942,
+    "reward_std": 325.56419984556345,
+    "laps_pct": 60.0,
+    "n_laps": 30,
+    "n": 50,
+    "mean_frames_completed": 734.2
+  },
+  "curve_speed_gain x0.7": {
+    "reward_mean": 603.9595776047776,
+    "reward_std": 330.5444077351612,
+    "laps_pct": 44.0,
+    "n_laps": 22,
+    "n": 50,
+    "mean_frames_completed": 690.5
+  },
+  "curve_speed_gain x0.55": {
+    "reward_mean": 389.3991905750001,
+    "reward_std": 316.7371709412982,
+    "laps_pct": 18.0,
+    "n_laps": 9,
+    "n": 50,
+    "mean_frames_completed": 674.7777777777778
+  },
+  "curve_speed_gain x0.4": {
+    "reward_mean": 20.604696069404973,
+    "reward_std": 43.27126316888539,
+    "laps_pct": 0.0,
+    "n_laps": 0,
+    "n": 50,
+    "mean_frames_completed": null
+  }
+}
