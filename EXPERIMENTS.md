@@ -723,3 +723,12 @@ Expected: at least one below 680 frames with 98+/100 laps. The best (1% laps = 1
 - v1 PPO_Beta on selection2: 186/200 laps, 635.4 frames, 13 of 14 failures with at least 98% of the tiles (results/round2/).
 - s0.02 (frame cost 0.02): 678 -> 661 -> 657 -> 658 frames at 99-100/100 laps within 25 minutes. The price per frame does what the discount did not.
 - low_priority() failed silently on 64-bit Windows (missing ctypes types); jobs ran at normal priority and slowed Hermes down. Fixed.
+
+### v1 baseline on selection2 (2026-12-23, 23:42)
+
+| agent | laps | frames/lap | reward |
+|---|---|---|---|
+| v1 Imitation_CNN | 200/200 | 768.5 | 923.2 |
+| v1 PPO_Beta | 186/200 | 635.4 | 933.4 |
+
+Sweep so far: s0.02 ends at 652.5 frames (100/100), s0.04 is at 645.2 after a fifth of its budget.
