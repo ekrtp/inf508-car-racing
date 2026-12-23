@@ -732,3 +732,14 @@ Expected: at least one below 680 frames with 98+/100 laps. The best (1% laps = 1
 | v1 PPO_Beta | 186/200 | 635.4 | 933.4 |
 
 Sweep so far: s0.02 ends at 652.5 frames (100/100), s0.04 is at 645.2 after a fifth of its budget.
+
+### Sweep result and t3 (2026-12-24, 00:20)
+
+| frame cost | laps (train[-100:]) | frames |
+|---|---|---|
+| 0.02 | 100/100 | 652.5 |
+| 0.04 | 97-99/100 | 625-630 |
+
+0.08 was stopped after 0.4 M decisions. The two settings price a lost lap differently: with miss penalty 10, 1% laps are worth 12 frames at cost 0.02, but only 4-5 frames at
+cost 0.04. t3: cost 0.04 with miss penalty 35 (again about 12 frames per 1%), from s0.04/best.pt, 30 M decisions. Expected: at least 99/100 laps below 630 frames.
+Then distillation d1 (8 h) by itself (runs/chain3.sh).
