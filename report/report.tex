@@ -31,6 +31,9 @@ depends on the curvature ahead, with 12 gains tuned by CMA-ES. A CNN (three conv
 gas and brake with a squared-error loss. Cloning alone drifts into states the teacher never visits. In three DAgger rounds of 100 episodes the
 student therefore drives and the teacher labels each frame. In round 3 we also push the car off its line once per episode, so that the data
 contain recoveries. The submitted agent averages the actions of three networks trained on the data up to rounds 1, 2 and 3.
+Most of its remaining failures were spins, with gas applied in corners. We therefore multiply the gas $g$ by $1-0.6\,|s|$, where $s$ is the steering action.
+This rule raised the finished laps from \ScrNoRuleLaps{} to \ScrRuleLaps{} on \ScrRuleN{} train tracks not used for this agent's data, and from
+\SelNoRuleLaps{} to \SelImLaps{} on the \SelImN{} selection tracks. The same rule did not help PPO.
 
 \textbf{PPO\_Beta (reinforcement learning).} The actor has the same convolutional layers and outputs Beta distributions for steering and for one
 pedal axis (brake or gas). It decides on every second frame and acts with the mode of the distribution. We wrote PPO with
@@ -40,13 +43,14 @@ lap. Stage 2 adds $-10$ per skipped tile and $+50$ per finished lap. These terms
 the environment's own.
 
 \textbf{Use of simulator state.} The teacher reads the car's state and the track geometry, and so does the critic of PPO during training.
-Neither is part of the submitted agents. The teacher's score is an upper reference, not a competitor. Its gains were tuned on 6 of the 50
+Neither is part of the submitted agents. The teacher is an upper reference, not a competitor: it finished \TeacherLaps{} of \TeacherN{} train
+tracks with a mean reward of \TeacherReward. Its gains were tuned on 6 of the 50
 selection tracks and checked on 10 more, so selection results may favor the imitation agent slightly. Test tracks were not involved.
 
 \section{Training cost}
 \begin{table}[h]\centering\small
 \caption{Training budget (wall time). Hardware: AMD Ryzen 5 3500 (6 cores), 40\,GB RAM, NVIDIA GTX 1660 SUPER (6\,GB), Windows 11. The computer was
-shared with other jobs, so times are upper estimates.}
+shared with other jobs, and some imitation epochs ran on the CPU, so times are upper estimates.}
 \begin{tabular}{@{}lll@{}}\toprule
  & Imitation\_CNN & PPO\_Beta \\ \midrule
 Data collection & \ColTotal{} (teacher \ColExpert{}, DAgger \ColDagger{}) & none (collected while training) \\
@@ -77,21 +81,35 @@ Tracks & Agent & Finished laps & 95\,\% CI (\%) & Tiles (\%) & Reward (mean $\pm
 \end{table}
 
 %RESULTS-TEXT
-On the test tracks \TestOnlyIm{} were finished only by the imitation agent and \TestOnlyPpo{} only by PPO (exact McNemar test, $p=\TestMcN$).
-On the \TestBoth{} tracks that both finished, the imitation agent needed \TestFrameGap{} frames more on average.
+On the test tracks the imitation agent finished \TestImLaps{} of \TestImN{} laps and PPO \TestPpoLaps{} of \TestPpoN. The imitation agent finished \TestOnlyIm{} tracks that
+PPO did not; the reverse happened on \TestOnlyPpo{} tracks (exact McNemar test, $p=\TestMcN$). On the \TestBoth{} tracks that both finished, PPO was faster by \TestFrameGap{} frames
+(\SecGap\,s) on average. In \PpoFailNear{} of its \PpoFail{} failures PPO visited at least 98\,\% of the tiles and lost the lap because of a few skipped ones; in the
+other \PpoFailFar{} it lost more of the track. The mean rewards are close because the reward hardly punishes a skipped tile and rewards speed.
+
+\begin{figure}[h]\centering
+\includegraphics[width=\textwidth]{generated/test.pdf}
+\caption{The 100 test tracks. (a) Frames needed for each finished lap. (b) Reward of every episode, sorted from worst to best for each agent.}
+\end{figure}
 
 \section{Comparison}
 %COMPARISON-TEXT
+\textbf{Driving.} The imitation agent is the more reliable one, PPO the faster one. A likely reason is what they learned from: the
+teacher follows the center line and brakes before corners, while PPO is paid for speed and gains by cutting corners, sometimes past a tile. For a race that
+counts only finished laps we would choose the imitation agent; for the best single lap, PPO.
+
 \textbf{Data and time.} The imitation agent needs a teacher, which had to be built and tuned with access to the simulator, but then learns from
 \AllFrames{} labeled frames. PPO needs no teacher and used \PpoFramesM\,M frames up to the submitted update. Data collection and
 training took \ColTotal{} and \BcTrain{} for imitation; PPO took \PpoTrain, including its data collection.
 
 \textbf{Learning curves.} The validation loss of the imitation networks falls smoothly, but it does not predict laps: a single early mistake can
 end a lap. The number of laps finished by PPO keeps changing between saved policies (Fig.~1c) although the training reward is almost flat,
-because one skipped tile decides about a lap. We therefore chose the policy by finished laps on the selection tracks. The best of
-\NSnap{} measured policies is an optimistic choice, so the test tracks give the fairer number.
+because one skipped tile decides about a lap. We therefore chose the policy by finished laps on the selection tracks. The \NSnap{}
+measured policies finished between \SnapMin{} and \SelPpoLaps{} of 50 laps. Taking the best of them is optimistic, so the test tracks give the fairer number.
 
 \textbf{Inference.} Both agents run on one CPU thread well within the 20\,ms of a frame. The imitation agent evaluates three networks on every
 frame, PPO one network on every second frame.
+
+\textbf{Limits.} We trained each agent once, so the results do not show how much they vary between training runs. Small numerical differences
+between computers can change single laps. The gas rule is hand-written, so the imitation agent is not purely learned.
 
 \end{document}

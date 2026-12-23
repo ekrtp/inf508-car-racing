@@ -685,3 +685,12 @@ made on train[1900:2000] and the selection tracks before this was seen. It shows
 - H3 rejected: deciding on every frame gives 88/100 at 618.2 frames (reference 93/100 at 621.1).
 - H5 rejected: gas80 92/100, gas60 88/100, gas40 94/100 on the train tracks; gas40 on the selection tracks 43/50 at 650.2 frames, below the 47/50 of update 1039.
 - Frozen: Imitation_CNN = mean of bc_v2+v3+v4 with gas times (1 - 0.6 |steer|); PPO_Beta = ppo_v3 update 1039. Next: the single run on the 100 test tracks.
+
+## Final test run (2026-12-23, 21:18-21:48; 100 test tracks, once, both agents one after the other, nothing else running)
+
+| agent | laps | frames/lap | reward mean / SD / min | predict ms |
+|---|---|---|---|---|
+| Imitation_CNN | 100/100 | 756.8 | 924.3 / 6.7 / 904.9 | 3.36 |
+| PPO_Beta | 92/100 | 624.1 | 922.8 / 94.0 / 31.5 | 0.75 |
+
+8 tracks finished only by the imitation agent, 0 only by PPO (exact McNemar p = 0.008). On the 92 common tracks PPO is 129 frames faster.

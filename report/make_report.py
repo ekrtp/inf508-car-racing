@@ -17,6 +17,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
+plt.rcParams.update({"font.size": 7, "axes.spines.top": False, "axes.spines.right": False, "pdf.fonttype": 42})
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 RES, GEN = ROOT / "results", HERE / "generated"
@@ -78,7 +80,6 @@ def paired(prefix: str, a: list[dict] | None, b: list[dict] | None) -> None:
 
 def figure(sub: dict) -> None:
     c = RES / "training_curves"
-    plt.rcParams.update({"font.size": 7, "axes.spines.top": False, "axes.spines.right": False, "pdf.fonttype": 42})
     f, ax = plt.subplots(1, 3, figsize=(7.1, 1.75))
     for v, col, name in ((1, "#9ecae1", "cloning only"), (2, "#4292c6", "+ round 1"), (3, "#08519c", "+ rounds 1-2"), (4, "#d94801", "+ rounds 1-3")):
         q = rows(c / f"bc_v{v}.csv")
@@ -106,6 +107,20 @@ def figure(sub: dict) -> None:
     f.savefig(GEN / "curves.png", dpi=200)
 
 
+def test_figure(im: list[dict], pp: list[dict]) -> None:
+    f, ax = plt.subplots(1, 2, figsize=(7.1, 1.9))
+    pair = ((im, "#d94801", "Imitation_CNN"), (pp, "#006d2c", "PPO_Beta"))
+    for r, c, n in pair:
+        ax[0].hist([int(x["frames"]) for x in r if lap(x)], bins=np.arange(480, 1001, 20), color=c, alpha=0.6, label=n)
+        ax[1].plot(range(1, len(r) + 1), sorted(float(x["reward"]) for x in r), ".-", color=c, lw=0.8, ms=3, label=n)
+    ax[0].set(xlabel="frames per finished lap", ylabel="tracks", title="(a) Lap time")
+    ax[1].set(xlabel="rank of the track", ylabel="reward", title="(b) Reward")
+    ax[0].legend(frameon=False, fontsize=6)
+    ax[1].legend(frameon=False, fontsize=6, loc="lower right")
+    f.tight_layout(pad=0.4, w_pad=1.2)
+    f.savefig(GEN / "test.pdf")
+
+
 def main() -> None:
     GEN.mkdir(exist_ok=True)
     sub, t = json.loads((RES / "submission.json").read_text()), json.loads((RES / "timings.json").read_text())
@@ -115,6 +130,18 @@ def main() -> None:
     paired("Sel", table("SelIm", ROOT / sub["imitation_selection_csv"]), table("SelPpo", ROOT / sub["ppo_selection_csv"]))
     table("SelBcOne", RES / "agent_A_bc_v2_selection50.csv")
 
+    table("SelNoRule", RES / "agent_A_bc_ens234_selection50.csv")
+    table("ScrNoRule", RES / "screen/im_gas100.csv")
+    table("ScrRule", RES / "screen/im_gas40.csv")
+    teacher = json.loads((RES / "recovery_200seed_before_after.json").read_text())
+    macros.update({"TeacherLaps": str(teacher["after"]["n_laps"]), "TeacherN": str(len(teacher["seeds"])),
+                   "TeacherReward": f"{teacher['after']['reward_mean']:.1f}"})
+    if im and pp:
+        test_figure(im, pp)
+        lost = [float(r["tile_frac"]) for r in pp if not lap(r)]
+        macros.update({"PpoFail": str(len(lost)), "PpoFailNear": str(sum(x >= 0.98 for x in lost)), "PpoFailFar": str(sum(x < 0.98 for x in lost))})
+    macros["SecGap"] = f"{float(macros['TestFrameGap']) / 50:.1f}" if im and pp else "TBD"
+    macros["SnapMin"] = str(min(sum(map(lap, rows(p))) for p in RES.glob("agent_B_ppo_v3_u*_selection50.csv")))
     col, bc = t["collect"], t["bc_train"]
     dag = [col[f"dagger{r}"] for r in (1, 2, 3)]
     q = {int(r["update"]): r for r in rows(RES / "training_curves/ppo_v3.csv")}

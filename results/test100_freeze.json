@@ -1,0 +1,18 @@
+{
+  "started": "2026-12-23T21:18:37",
+  "commit": "63cf9dcafb36bbe3e74d096a816c79e06c06bef7",
+  "python": "3.12.14",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "sha256": {
+    "Imitation_CNN": {
+      "agent.py": "4730c2944c65b5cba85134e8f7cd8f2ee87d8c0fa7c367cfa7dbff354e02d67e",
+      "weights.pt": "64ab461ce3e13832b5eb2a7b3a527a0589d4a60bfaf7a22032f54d7e44e30f6b"
+    },
+    "PPO_Beta": {
+      "agent.py": "702014b641060fa2d6a96bf1104193cb2cbaf720e45cda3a380d199704b724e4",
+      "config.json": "90540bcbd8cb2af7ff70a103159ec32dd0d9f9445b139dc5d6c2d356ede8d286",
+      "weights.pt": "5bef8477353f82cf75108c74606c6150ff5c7431221cac147aeaaca3fa98f0b6"
+    }
+  },
+  "finished": "2026-12-23T21:47:58"
+}

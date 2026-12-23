@@ -1,4 +1,5 @@
 generated/*
 !generated/numbers.tex
-!generated/curves.pdf
+!generated/*.pdf
+generated/report.pdf
 !generated/curves.png
