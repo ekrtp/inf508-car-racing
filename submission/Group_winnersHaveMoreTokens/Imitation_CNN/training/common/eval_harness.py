@@ -95,13 +95,14 @@ def main():
     ap.add_argument("--agent", type=Path, required=True, help="folder with agent.py")
     ap.add_argument("--seeds", choices=["public", "train", "selection", "test"], required=True)
     ap.add_argument("--episodes", type=int, default=None, help="limit episode count (default: all in set)")
+    ap.add_argument("--start", type=int, default=0, help="offset into the seed set")
     ap.add_argument("--max-steps", type=int, default=1000)
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--seeds-file", type=Path, default=ROOT / "common" / "seeds.json")
     args = ap.parse_args()
 
     seed_data = json.loads(args.seeds_file.read_text())
-    seed_list = seed_data[args.seeds]
+    seed_list = seed_data[args.seeds][args.start:]
     if args.episodes is not None:
         seed_list = seed_list[: args.episodes]
 

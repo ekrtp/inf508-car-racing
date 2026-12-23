@@ -82,6 +82,16 @@ On the \TestBoth{} tracks that both finished, the imitation agent needed \TestFr
 
 \section{Comparison}
 %COMPARISON-TEXT
-TBD after the test run.
+\textbf{Data and time.} The imitation agent needs a teacher, which had to be built and tuned with access to the simulator, but then learns from
+\AllFrames{} labeled frames. PPO needs no teacher and used \PpoFramesM\,M frames up to the submitted update. Data collection and
+training took \ColTotal{} and \BcTrain{} for imitation; PPO took \PpoTrain, including its data collection.
+
+\textbf{Learning curves.} The validation loss of the imitation networks falls smoothly, but it does not predict laps: a single early mistake can
+end a lap. The number of laps finished by PPO keeps changing between saved policies (Fig.~1c) although the training reward is almost flat,
+because one skipped tile decides about a lap. We therefore chose the policy by finished laps on the selection tracks. The best of
+\NSnap{} measured policies is an optimistic choice, so the test tracks give the fairer number.
+
+\textbf{Inference.} Both agents run on one CPU thread well within the 20\,ms of a frame. The imitation agent evaluates three networks on every
+frame, PPO one network on every second frame.
 
 \end{document}
