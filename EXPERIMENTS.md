@@ -666,3 +666,16 @@ tracks. Selection rule as in GOREV.md. More variants on the selection tracks mea
 - H1 and H2 rejected: no average beats update 1039. They are not measured on the selection tracks.
 - H5 (written before the run): the same gas rule in the PPO agent. Its failures are mostly skipped tiles; a little less gas in corners may keep the car
   on the tiles, probably at a small cost in frames. Values 0.8, 0.6, 0.4, screened on the same 100 tracks.
+
+## Gas rule in the submitted imitation agent (2026-12-23, 20:45)
+
+- im_gas40 on the 50 selection tracks: 50/50 laps, 779.4 frames, lowest reward 907.7 (before: 42/50, 765.9, 173.3). It replaces the agent without the rule.
+  The 13.5 extra frames come mostly from the hard tracks, which now count as finished laps.
+- H5 so far: ppo_u1039_gas40 94/100 at 632.3 frames, gas60 88/100 at 623.1, reference 93/100 at 621.1. No consistent effect.
+- H3 is tested as well (written before the run): decide on every frame, stack taken from every second frame. Shorter reaction time, expected gain small.
+
+## Public track 123: the submitted imitation agent misses two tiles (2026-12-23, 21:05)
+
+validate.py passes, but on seed 123 the agent with gas cut 0.6 leaves the road edge for 8 frames, skips tiles 71 and 72 of 322 and gets no lap (reward 893.8).
+With cut 0, 0.2 and 0.4 it finishes (882, 890, 888 frames). Seeds 42 and 123 are report-only in our protocol, so this does not change the choice, which was
+made on train[1900:2000] and the selection tracks before this was seen. It shows that the rule removes spins, not every failure.

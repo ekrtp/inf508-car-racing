@@ -2,6 +2,6 @@
   "ppo_update": 1039,
   "ppo_weights": "runs/agent_B_ppo/ppo_v3/snap_u1039.pt",
   "ppo_selection_csv": "results/agent_B_ppo_v3_u1039_selection50.csv",
-  "imitation": "mean action of bc_v2, bc_v3 and bc_v4",
-  "imitation_selection_csv": "results/agent_A_bc_ens234_selection50.csv"
+  "imitation": "mean action of bc_v2, bc_v3 and bc_v4, gas times (1 - 0.6 |steer|)",
+  "imitation_selection_csv": "results/variant_im_gas40_selection50.csv"
 }

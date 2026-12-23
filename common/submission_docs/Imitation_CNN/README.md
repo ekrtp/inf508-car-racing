@@ -1,6 +1,7 @@
 # Imitation_CNN
 
-Three small CNNs map the last four grayscale frames to steering, gas and brake; the action is their mean. They were trained by
+Three small CNNs map the last four grayscale frames to steering, gas and brake; the action is their mean,
+with less gas while the car steers (`GAS_CUT` in agent.py). They were trained by
 behavior cloning and DAgger from a privileged expert controller. The expert is used only to label training data.
 
 ## Run

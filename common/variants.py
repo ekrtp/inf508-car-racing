@@ -39,7 +39,7 @@ def swap(s: str, old: str, new: str) -> str:
     return s.replace(old, new)
 
 
-def ppo(name: str, actors: list[dict], gas: float = 1.0) -> None:
+def ppo(name: str, actors: list[dict], gas: float = 1.0, every: bool = False) -> None:
     d = VAR / name
     d.mkdir(parents=True, exist_ok=True)
     s = (B / "agent_template.py").read_text(encoding="utf-8")
@@ -57,6 +57,14 @@ def ppo(name: str, actors: list[dict], gas: float = 1.0) -> None:
 """)
         s = swap(s, "a = self.model.deterministic_action(x)[0].numpy()",
                  "a = torch.stack([m.deterministic_action(x)[0] for m in self.models]).mean(0).numpy()")
+    if every:  # H3: decide on every frame; the stack keeps the 2-frame spacing of the training
+        i, j = s.index("        if self._t % self.action_repeat == 0"), s.index("        self._t += 1\n")
+        s = s[:i] + """        gray = _rgb_to_gray(observation)
+        self._stack = [gray] * 7 if self._stack is None else self._stack[1:] + [gray]
+        with torch.no_grad():
+            x = torch.from_numpy(np.stack(self._stack[::2])[None]).float()
+            self._cached_action = _to_env_action(self.model.deterministic_action(x)[0].numpy())
+""" + s[j:]
     if gas < 1.0:
         s = swap(s, "            self._cached_action = _to_env_action(a)\n", "            self._cached_action = _to_env_action(a)\n"
                  f"            self._cached_action[1] *= 1.0 - {1 - gas:.2f} * abs(self._cached_action[0])\n")
@@ -69,8 +77,7 @@ def imitation(name: str, scale: float) -> None:
     """Gas times (1 - (1 - scale) * |steer|): full gas on straights, `scale` at full steering."""
     d = VAR / name
     d.mkdir(parents=True, exist_ok=True)
-    s = swap((A / "agent_ensemble_template.py").read_text(encoding="utf-8"), "        return action.astype(np.float32)",
-             f"        action[1] *= 1.0 - {1 - scale:.2f} * abs(action[0])\n        return action.astype(np.float32)")
+    s = swap((A / "agent_ensemble_template.py").read_text(encoding="utf-8"), "\nGAS_CUT = 0.6 ", f"\nGAS_CUT = {1 - scale:.1f} ")
     (d / "agent.py").write_text(s, encoding="utf-8")
     bc = ROOT / "runs/agent_A_bc"
     torch.save({"models": [torch.load(bc / p, map_location="cpu")["model"] for p in ("bc_v2/ckpt.pt", "bc_v3/ckpt.pt", "bc_v4/best.pt")]},
@@ -86,6 +93,7 @@ def build() -> None:
     for n in (3, 5, 8):
         ppo(f"ppo_avg_last{n}", [average(ups[-n:])])          # H1
     ppo("ppo_ens_last3", [actor(u) for u in ups[-3:]])          # H2
+    ppo("ppo_u1039_every", [actor(1039)], every=True)           # H3
     for s in (0.8, 0.6, 0.4):                                   # H5
         ppo(f"ppo_u1039_gas{int(100 * s)}", [actor(1039)], gas=s)
     for s in (1.0, 0.8, 0.6, 0.4):                              # H4

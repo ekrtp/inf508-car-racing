@@ -1,6 +1,7 @@
 """Imitation agent: three CNNs that map pixels to steering, gas and brake.
 
-Input: the 96x96x3 RGB observation only, converted to grayscale and stacked over the last 4 frames. The action is the mean of the three outputs.
+Input: the 96x96x3 RGB observation only, converted to grayscale and stacked over the last 4 frames. The action is the mean of the three outputs, with less gas
+when the car steers.
 The networks learned from a privileged expert controller (behavior cloning + DAgger, see train.py). The expert is used only to
 label training data; it is not loaded or called here. Runs on the CPU.
 """
@@ -13,6 +14,7 @@ import torch.nn as nn
 MODEL_DIR = Path(__file__).resolve().parent
 FRAME_STACK = 4
 IMG_SIZE = 96
+GAS_CUT = 0.6  # gas is multiplied by 1 - GAS_CUT * |steering|: less gas in corners prevents spins
 
 
 def _rgb_to_gray(frame: np.ndarray) -> np.ndarray:
@@ -67,4 +69,5 @@ class Agent:
         with torch.no_grad():
             x = torch.from_numpy(self._stack[None]).float()
             action = torch.stack([m(x)[0] for m in self.models]).mean(0).numpy()
+        action[1] *= 1.0 - GAS_CUT * abs(action[0])
         return action.astype(np.float32)
