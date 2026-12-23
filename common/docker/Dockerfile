@@ -19,5 +19,9 @@ FROM validate AS smoke
 RUN set -e; pip install -q --root-user-action=ignore -r c.txt; \
     for a in Imitation_CNN PPO_Beta; do (cd sub/$a && python train.py --smoke --device cpu $( [ $a = PPO_Beta ] && echo --num-envs 2 )) > /out/train_smoke_$a.txt 2>&1 || (tail -40 /out/train_smoke_$a.txt; exit 1); tail -3 /out/train_smoke_$a.txt; done
 
+# only validate.py: --target out-validate
+FROM scratch AS out-validate
+COPY --from=validate /out /
+
 FROM scratch AS out
 COPY --from=smoke /out /

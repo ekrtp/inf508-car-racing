@@ -77,10 +77,12 @@ def imitation(name: str, scale: float) -> None:
 def build() -> None:
     ups = sorted(int(p.stem[6:]) for p in (ROOT / "runs/agent_B_ppo/ppo_v3").glob("snap_u*.pt"))
     ppo("ppo_u519", [actor(519)])
+    ppo("ppo_u1039", [actor(1039)])                             # the submitted one, reference
+    ppo("ppo_avg_999_1039_1079", [average([999, 1039, 1079])])  # H1 around the best snapshot
+    ppo("ppo_ens_519_999_1039", [actor(519), actor(999), actor(1039)])  # H2, the three best on the selection tracks
     for n in (3, 5, 8):
         ppo(f"ppo_avg_last{n}", [average(ups[-n:])])          # H1
     ppo("ppo_ens_last3", [actor(u) for u in ups[-3:]])          # H2
-    ppo("ppo_ens_519_759_last", [actor(519), actor(759), actor(ups[-1])])
     for s in (1.0, 0.8, 0.6, 0.4):                              # H4
         imitation(f"im_gas{int(100 * s)}", s)
     print("snapshots:", ups, "| variants:", sorted(p.name for p in VAR.iterdir()))

@@ -51,9 +51,9 @@
       "wall_s": 8042.1
     },
     "end": {
-      "update": 918,
-      "decisions": 5646336,
-      "wall_s": 32939.4
+      "update": 1138,
+      "decisions": 6998016,
+      "wall_s": 40796.8
     }
   }
 }

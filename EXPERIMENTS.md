@@ -643,3 +643,9 @@ tracks. Selection rule as in GOREV.md. More variants on the selection tracks mea
 - H2 (PPO, mean action of 3 good snapshots): same reason, works even if the weights are too far apart to average.
 - H3 (PPO, decide on every frame at inference): NOT expected to work, the frame stack was trained at 2-frame spacing. Only with the stack kept at that spacing.
 - H4 (imitation, less gas): its failures are spins at corner exits. Scaling gas (0.8-0.95) while steering hard should cost little time and prevent some.
+
+## ppo_v3 finished; update 1039 submitted (2026-12-23, 19:05)
+
+- 1139 updates, 7.0 M decisions, 11.3 h wall time over both stages. Table: results/agent_B_ppo_v3_snapshots_cpu50.csv.
+- Update 1039: 47/50 laps, 652.2 frames, lowest reward 873.9. It beats update 519 (46/50, 658.3) and replaces it. All three failures are 0.3-2.6% missed tiles.
+- Neighbours (999: 45, 1079: 43, 1119: 44, 1138: 43) show the noise between snapshots. Best of 18 measurements on the same 50 tracks, so 47/50 is optimistic.
