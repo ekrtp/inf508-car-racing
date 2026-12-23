@@ -632,3 +632,14 @@ Consequences: (1) 20 seeds, one run each, cannot rank checkpoints; (2) the maxim
 - To make the old stages reproducible: `--no-goal-shaping` and `--init-from` (PPO stage 1 to 2), `--no-recovery` (expert of rounds 1-2).
   Defaults did not change, so the running ppo_v3 is not affected.
 - `train.py --smoke` found a real bug: expert/run_collection.py never left its loop after the last shard. Fixed. The data were complete.
+
+## Hypotheses for the improvement phase (written 2026-12-23 before any run; no new training needed)
+
+Screen on fresh train tracks (seeds train[1900:2000], not used for labels or tuning), then measure only the best variant of each idea on the 50 selection
+tracks. Selection rule as in GOREV.md. More variants on the selection tracks means a more optimistic number; the test tracks decide.
+
+- H1 (PPO, weight averaging): 10 of the last snapshots' failures are mostly 1-3 skipped tiles that change from snapshot to snapshot. Averaging the weights
+  of neighbouring snapshots should remove this noise at no inference cost. Expected: more laps than the single snapshots.
+- H2 (PPO, mean action of 3 good snapshots): same reason, works even if the weights are too far apart to average.
+- H3 (PPO, decide on every frame at inference): NOT expected to work, the frame stack was trained at 2-frame spacing. Only with the stack kept at that spacing.
+- H4 (imitation, less gas): its failures are spins at corner exits. Scaling gas (0.8-0.95) while steering hard should cost little time and prevent some.
