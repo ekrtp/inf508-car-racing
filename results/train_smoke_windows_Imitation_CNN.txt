@@ -1,0 +1,86 @@
+
+===== expert_data =====
+
+>> expert/run_collection.py --total-episodes 3 --shard-size 1 --workers 1 --max-steps 200 --out-dir <tmp>\sub_smoke2\Imitation_CNN\training\data_smoke\expert_bc --no-recovery
+0/3 shards already exist, 3 to collect
+launched shard start=0 count=1 -> shard_00000_00001.npz (pid=21352)
+OK   shard start=0 count=1 rc=0
+launched shard start=1 count=1 -> shard_00001_00002.npz (pid=17356)
+OK   shard start=1 count=1 rc=0
+launched shard start=2 count=1 -> shard_00002_00003.npz (pid=24564)
+OK   shard start=2 count=1 rc=0
+
+all shards done in 12.0s
+
+===== bc_v1 =====
+
+>> -m agents.agent_A_imitation.train_bc --data-glob data_smoke/expert_bc/shard_*.npz --run-name smoke_bc_v1 --epochs 1 --num-workers 0 --device cpu --lr-schedule constant --early-stop-patience 0
+loading 3 shards: ['shard_00000_00001.npz', 'shard_00001_00002.npz', 'shard_00002_00003.npz']
+dataset: 600 frames, 3 episodes (1 held out for val) -> 400 train / 200 val frames
+epoch 1/1 train_loss=0.15088 val_loss=0.12722 lr=0.001000 time=0.3s
+done. checkpoint: <tmp>\sub_smoke2\Imitation_CNN\training\runs\agent_A_bc\smoke_bc_v1\ckpt.pt
+
+===== dagger1 =====
+
+>> -m agents.agent_A_imitation.dagger_collect --ckpt runs/agent_A_bc/smoke_bc_v1/ckpt.pt --start 300 --count 3 --max-steps 200 --out data_smoke/dagger_round1/shard_0.npz --no-recovery
+DAgger round collecting 3 episodes (train[300:303]) using student=runs\agent_A_bc\smoke_bc_v1\ckpt.pt
+[1/3] seed=298390841 reward=12.5 frames=200 lap=False tile_frac=0.03 | 74.7 fps
+
+wrote data_smoke\dagger_round1\shard_0.npz: 600 frames from 3 episodes
+student laps completed: 0/3 (0.0%) -- this is the STUDENT driving, so it's informative about where it still fails
+student reward mean=9.4 std=2.4
+
+===== bc_v2 =====
+
+>> -m agents.agent_A_imitation.train_bc --data-glob data_smoke/expert_bc/shard_*.npz data_smoke/dagger_round1/shard_*.npz --run-name smoke_bc_v2 --epochs 1 --num-workers 0 --device cpu --lr-schedule constant --early-stop-patience 0
+loading 4 shards: ['shard_0.npz', 'shard_00000_00001.npz', 'shard_00001_00002.npz', 'shard_00002_00003.npz']
+dataset: 1200 frames, 6 episodes (1 held out for val) -> 1000 train / 200 val frames
+epoch 1/1 train_loss=0.12075 val_loss=0.12700 lr=0.001000 time=2.0s
+done. checkpoint: <tmp>\sub_smoke2\Imitation_CNN\training\runs\agent_A_bc\smoke_bc_v2\ckpt.pt
+
+===== dagger2 =====
+
+>> -m agents.agent_A_imitation.dagger_collect --ckpt runs/agent_A_bc/smoke_bc_v2/ckpt.pt --start 400 --count 3 --max-steps 200 --out data_smoke/dagger_round2/shard_0.npz --no-recovery
+DAgger round collecting 3 episodes (train[400:403]) using student=runs\agent_A_bc\smoke_bc_v2\ckpt.pt
+[1/3] seed=384898497 reward=-2.5 frames=200 lap=False tile_frac=0.02 | 14.8 fps
+
+wrote data_smoke\dagger_round2\shard_0.npz: 600 frames from 3 episodes
+student laps completed: 0/3 (0.0%) -- this is the STUDENT driving, so it's informative about where it still fails
+student reward mean=-2.2 std=1.2
+
+===== bc_v3 =====
+
+>> -m agents.agent_A_imitation.train_bc --data-glob data_smoke/expert_bc/shard_*.npz data_smoke/dagger_round1/shard_*.npz data_smoke/dagger_round2/shard_*.npz --run-name smoke_bc_v3 --epochs 1 --num-workers 0 --device cpu --lr-schedule constant --early-stop-patience 0
+loading 5 shards: ['shard_0.npz', 'shard_0.npz', 'shard_00000_00001.npz', 'shard_00001_00002.npz', 'shard_00002_00003.npz']
+dataset: 1800 frames, 9 episodes (1 held out for val) -> 1600 train / 200 val frames
+epoch 1/1 train_loss=0.15913 val_loss=0.25271 lr=0.001000 time=17.5s
+done. checkpoint: <tmp>\sub_smoke2\Imitation_CNN\training\runs\agent_A_bc\smoke_bc_v3\ckpt.pt
+
+===== dagger3 =====
+
+>> -m agents.agent_A_imitation.dagger_collect_v3 --ckpt runs/agent_A_bc/smoke_bc_v2/ckpt.pt --start 500 --count 3 --max-steps 200 --out data_smoke/dagger_round3/shard_0.npz
+DAgger round 3 collecting 3 episodes (train[500:503]) using student=runs\agent_A_bc\smoke_bc_v2\ckpt.pt, recovery-capable expert, disturbance+takeover
+[1/3] seed=486632484 reward=-4.7 frames=200 lap=False tile_frac=0.02 disturbed=True mode=expert_takeover | 21.8 fps
+
+wrote data_smoke\dagger_round3\shard_0.npz: 597 frames from 3 episodes
+laps completed: 0/3 (0.0%)
+disturbed episodes: 3/3 (expert_takeover=2, student_continues=1)
+reward mean=-4.9 std=0.3
+
+===== bc_v4 =====
+
+>> expert/flag_stale_labels.py --data-dir data_smoke
+shard_0.npz: 68/600 frames flagged stale (11.3%) -> shard_0.stale_mask.npy
+shard_0.npz: 546/600 frames flagged stale (91.0%) -> shard_0.stale_mask.npy
+
+TOTAL: 614/1200 frames flagged stale (51.2%)
+
+>> -m agents.agent_A_imitation.train_bc --data-glob data_smoke/expert_bc/shard_*.npz data_smoke/dagger_round1/shard_*.npz data_smoke/dagger_round2/shard_*.npz data_smoke/dagger_round3/shard_*.npz --run-name smoke_bc_v4 --epochs 1 --num-workers 0 --device cpu --lr-schedule cosine --early-stop-patience 6
+loading 6 shards: ['shard_0.npz', 'shard_0.npz', 'shard_0.npz', 'shard_00000_00001.npz', 'shard_00001_00002.npz', 'shard_00002_00003.npz']
+BCDataset: dropped 614 stale (off-road, old-expert-labeled) frames
+dataset: 1783 frames, 15 episodes (2 held out for val) -> 1446 train / 337 val frames
+epoch 1/1 train_loss=0.17844 val_loss=0.23174 lr=0.000000 time=4.2s
+done. checkpoint: <tmp>\sub_smoke2\Imitation_CNN\training\runs\agent_A_bc\smoke_bc_v4\ckpt.pt
+
+===== package =====
+wrote <tmp>\sub_smoke2\Imitation_CNN\smoke_weights_retrained.pt

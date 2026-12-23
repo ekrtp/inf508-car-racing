@@ -1,0 +1,45 @@
+
+===== stage1 =====
+
+>> -m agents.agent_B_ppo.ppo_train --run-name smoke_ppo_v2 --num-envs 1 --action-repeat 2 --device cpu --rollout-steps 128 --total-steps 256 --eval-every 2 --eval-episodes 1 --no-goal-shaping
+device: cpu
+update 0/2 step=128 wall=5.8s pl=-0.0175 vl=0.0457 ent=-0.1565 kl=0.0200 train_rew=nan eval_rew=nan+-nan laps=nan frames=nan
+update 1/2 step=256 wall=48.2s pl=-0.0064 vl=0.3754 ent=-0.1368 kl=0.0015 train_rew=-24.8 eval_rew=-66.2+-0.0 laps=0.00 frames=nan
+done.
+
+===== stage2 =====
+
+>> -m agents.agent_B_ppo.ppo_train --run-name smoke_ppo_v3 --num-envs 1 --action-repeat 2 --device cpu --init-from <tmp>\sub_smoke2\PPO_Beta\training\runs\agent_B_ppo\smoke_ppo_v2\ckpt.pt --rollout-steps 128 --total-steps 512 --eval-every 2 --eval-episodes 1 --snapshot-every 1
+device: cpu
+started from <tmp>\sub_smoke2\PPO_Beta\training\runs\agent_B_ppo\smoke_ppo_v2\ckpt.pt, global_step 256
+update 2/4 step=384 wall=56.1s pl=-0.0059 vl=7.7035 ent=-0.1289 kl=0.0021 train_rew=nan eval_rew=nan+-nan laps=nan frames=nan
+update 3/4 step=512 wall=73.0s pl=-0.0008 vl=0.3999 ent=-0.1255 kl=0.0001 train_rew=-169.0 eval_rew=-49.3+-0.0 laps=0.00 frames=nan
+done.
+
+===== select =====
+
+>> common/eval_harness.py --agent <tmp>\sub_smoke2\PPO_Beta\training\runs\agent_B_ppo\smoke_ppo_v3\eval\snap_u2 --seeds selection --out <tmp>\sub_smoke2\PPO_Beta\training\runs\agent_B_ppo\smoke_ppo_v3\eval\snap_u2.csv --episodes 1 --max-steps 100
+[1/1] seed=6592649 reward=61.4 frames=100 lap=False predict_ms=0.97
+
+=== aggregate: <tmp>\sub_smoke2\PPO_Beta\training\runs\agent_B_ppo\smoke_ppo_v3\eval\snap_u2 on selection (n=1) ===
+reward: mean=61.43 std=0.00 median=61.43 min=61.43 p5=61.43
+laps completed: 0.0% (0/1)
+mean frames per completed lap: n/a (0 laps completed)
+failures (terminated off-track before step limit, no lap): 0
+predict() ms/call: mean=0.971 max=0.971
+wrote <tmp>\sub_smoke2\PPO_Beta\training\runs\agent_B_ppo\smoke_ppo_v3\eval\snap_u2.csv
+
+>> common/eval_harness.py --agent <tmp>\sub_smoke2\PPO_Beta\training\runs\agent_B_ppo\smoke_ppo_v3\eval\snap_u3 --seeds selection --out <tmp>\sub_smoke2\PPO_Beta\training\runs\agent_B_ppo\smoke_ppo_v3\eval\snap_u3.csv --episodes 1 --max-steps 100
+[1/1] seed=6592649 reward=61.4 frames=100 lap=False predict_ms=1.08
+
+=== aggregate: <tmp>\sub_smoke2\PPO_Beta\training\runs\agent_B_ppo\smoke_ppo_v3\eval\snap_u3 on selection (n=1) ===
+reward: mean=61.43 std=0.00 median=61.43 min=61.43 p5=61.43
+laps completed: 0.0% (0/1)
+mean frames per completed lap: n/a (0 laps completed)
+failures (terminated off-track before step limit, no lap): 0
+predict() ms/call: mean=1.077 max=1.077
+wrote <tmp>\sub_smoke2\PPO_Beta\training\runs\agent_B_ppo\smoke_ppo_v3\eval\snap_u3.csv
+selected snap_u2: 0 laps
+
+===== package =====
+wrote <tmp>\sub_smoke2\PPO_Beta\smoke_weights_retrained.pt
