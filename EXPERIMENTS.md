@@ -694,3 +694,15 @@ made on train[1900:2000] and the selection tracks before this was seen. It shows
 | PPO_Beta | 92/100 | 624.1 | 922.8 / 94.0 / 31.5 | 0.75 |
 
 8 tracks finished only by the imitation agent, 0 only by PPO (exact McNemar p = 0.008). On the 92 common tracks PPO is 129 frames faster.
+
+# Round 2 (GOREV-2.md), from 2026-12-23 22:05
+
+v1 is frozen as git tag `v1-teslim`. New tracks: selection2 (200), test2 (100). Hypotheses, written before the runs:
+
+- R1 (teacher): the hand-written teacher needs 757 frames, PPO from pixels 624. A policy trained with PPO on simulator state (no rendering, about 2,500-6,000
+  decisions/s instead of 180) should finish more than 98% of the laps in about 600 frames. Its inputs cover only what the image shows (11 tiles ahead, indicator bar),
+  so that a network that sees pixels can copy it.
+- R2 (distillation): a CNN trained with on-line DAgger on that teacher reaches at least 98% laps below 650 frames. This becomes the new Imitation_CNN.
+- R3 (PPO stage 3): continuing update 1039 with episodes that end at the first missed tile, a lower learning rate and averaged weights finishes at least 98% of the
+  laps without getting slower. PPO_Beta takes nothing from the teacher.
+- Rendering: race/render.py, pixel-identical on 4,187 frames including grass and spins, 156 frames/s against 31-54 for gymnasium under the same load.

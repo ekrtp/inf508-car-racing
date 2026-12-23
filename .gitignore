@@ -11,3 +11,4 @@ runs/**/*.pt
 runs/**/*.onnx
 
 submission/*.zip
+submission/v1/
