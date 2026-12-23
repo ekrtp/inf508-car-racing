@@ -711,3 +711,9 @@ v1 is frozen as git tag `v1-teslim`. New tracks: selection2 (200), test2 (100). 
 
 100/100 train tracks after 5 minutes (742 frames), 700 frames after 17 minutes. In training 30% of the episodes failed, exactly the share with a disturbance (6-15
 frames of random steering and gas): nobody can recover from those. t2 continues from t1/best.pt with a milder one (steering off by up to 0.7 for 4-10 frames).
+
+### t2 stopped: it got slower (2026-12-23, 23:05)
+
+704 -> 750 -> 745 frames after 3.7 M decisions, laps unchanged at 99-100/100. With gamma 0.997 the discount no longer pays for speed, and time had no price of its own.
+Next: price per frame 0.02 / 0.04 / 0.08 (one tile pays 0.1; at full speed a frame brings about 0.05), gamma 0.995, disturbance 0.3, each 6 M decisions from t1/best.pt.
+Expected: at least one below 680 frames with 98+/100 laps. The best (1% laps = 12 frames) goes on as t3 for 40 M decisions, then distillation d1 (runs/chain2.sh).
