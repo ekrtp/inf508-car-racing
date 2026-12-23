@@ -679,3 +679,9 @@ tracks. Selection rule as in GOREV.md. More variants on the selection tracks mea
 validate.py passes, but on seed 123 the agent with gas cut 0.6 leaves the road edge for 8 frames, skips tiles 71 and 72 of 322 and gets no lap (reward 893.8).
 With cut 0, 0.2 and 0.4 it finishes (882, 890, 888 frames). Seeds 42 and 123 are report-only in our protocol, so this does not change the choice, which was
 made on train[1900:2000] and the selection tracks before this was seen. It shows that the rule removes spins, not every failure.
+
+## Freeze (2026-12-23, 21:20)
+
+- H3 rejected: deciding on every frame gives 88/100 at 618.2 frames (reference 93/100 at 621.1).
+- H5 rejected: gas80 92/100, gas60 88/100, gas40 94/100 on the train tracks; gas40 on the selection tracks 43/50 at 650.2 frames, below the 47/50 of update 1039.
+- Frozen: Imitation_CNN = mean of bc_v2+v3+v4 with gas times (1 - 0.6 |steer|); PPO_Beta = ppo_v3 update 1039. Next: the single run on the 100 test tracks.

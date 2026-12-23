@@ -1,3 +1,3 @@
-seed=42 steps=600 reward=940.00 elapsed=5.21s
-seed=123 steps=722 reward=927.80 elapsed=6.92s
+seed=42 steps=600 reward=940.00 elapsed=5.06s
+seed=123 steps=722 reward=927.80 elapsed=6.62s
 PASS: agent loaded, reset and returned valid actions in both episodes.
