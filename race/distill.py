@@ -41,7 +41,7 @@ def main() -> None:
     a = ap.parse_args()
     low_priority()
     torch.set_num_threads(1)
-    dev = torch.device("cuda")
+    dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     run = ROOT / "runs/race" / a.run
     run.mkdir(parents=True, exist_ok=True)
     (run / "args.json").write_text(json.dumps(vars(a), indent=2))
