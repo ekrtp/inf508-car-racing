@@ -1,22 +1,9 @@
-"""Collect (pixel observation, expert action) rollouts for Agent A's
-behavior-cloning training. The REAL unmodified gym env is used (every frame
-rendered): the final pixel-only agent will see every frame at inference, so
-the imitation data must match that distribution exactly. (FastCarRacing's
-render-skip trick is for the expert's own closed-loop no-pixel tuning, and
-for Agent B's frame-skipped RL rollouts -- not for this script.)
+"""Collect (observation, expert action) episodes on train tracks for behavior cloning.
 
-Writes one shard per worker-chunk as an .npz with:
-    obs   uint8  (T, 96, 96, 3)
-    act   float32 (T, 3)
-    seed  int32  (T,)          -- which episode each frame came from
-    t     int32  (T,)          -- frame index within its episode
-Episodes come from common/seeds.json's "train" split only (DAgger rounds
-will also draw from "train"; selection/test are reserved for model choice
-and final grading and must never appear in a training shard).
+The unmodified gymnasium environment is used and every frame is rendered. Output: one .npz shard with obs (uint8, T x 96 x 96 x 3),
+act (float32, T x 3), seed and t (int32, T).
 
-Usage:
-    python expert/collect_data.py --start 0 --count 50 --out data/expert_bc/shard_0000.npz
-    python expert/collect_data.py --params-file expert/best_params.json --start 50 --count 50 --out data/expert_bc/shard_0001.npz
+    python expert/collect_data.py --start 0 --count 25 --out data/expert_bc/shard_00000_00025.npz
 """
 import argparse
 import json
@@ -33,7 +20,7 @@ import gymnasium as gym
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from expert.expert_controller import PurePursuitExpert, ExpertParams  # noqa: E402
+from expert.expert_controller import PurePursuitExpert, ExpertParams, without_recovery  # noqa: E402
 
 
 def load_params(params_file: Path | None) -> ExpertParams:
@@ -92,6 +79,7 @@ def main():
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--params-file", type=Path, default=ROOT / "expert" / "best_params.json")
     ap.add_argument("--seeds-file", type=Path, default=ROOT / "common" / "seeds.json")
+    ap.add_argument("--no-recovery", action="store_true", help="expert without recovery mode (rounds before it existed)")
     args = ap.parse_args()
 
     seed_data = json.loads(args.seeds_file.read_text())
@@ -100,6 +88,8 @@ def main():
         raise SystemExit("empty seed slice -- check --start/--count against common/seeds.json train length")
 
     params = load_params(args.params_file)
+    if args.no_recovery:
+        params = without_recovery(params)
     print(f"collecting {len(seeds)} episodes (train[{args.start}:{args.start+args.count}]) with params from "
           f"{args.params_file if args.params_file.exists() else 'DEFAULT (no tuned file found)'}")
 

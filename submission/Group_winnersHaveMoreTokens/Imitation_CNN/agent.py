@@ -1,20 +1,8 @@
-"""Template for submission/Group_XX/Imitation_CNN/agent.py -- copy this in
-(with weights.pt) once Agent A's training/DAgger has produced a checkpoint
-you're satisfied with; do NOT overwrite the placeholder heuristic there
-before that, or the submission folder stops passing validate.py in the
-meantime.
+"""Imitation agent: three CNNs that map pixels to steering, gas and brake.
 
-Agent A: imitation-learned CNN (behavior cloning from a privileged expert,
-refined with DAgger). Self-contained: only numpy + torch (CPU), relative
-paths from MODEL_DIR, no network/training/env access at inference.
-
-The privileged expert used to GENERATE the training data (see
-expert/expert_controller.py and EXPERIMENTS.md in the project root) is
-NOT part of this folder and is never invoked at inference -- it was only
-ever used offline to label pixel observations collected by driving the real
-env, and later to relabel this student's own rollouts during DAgger. This
-Agent only ever sees the 96x96x3 pixel observation and its own internal
-frame-stack state, exactly like the interface requires.
+Input: the 96x96x3 RGB observation only, converted to grayscale and stacked over the last 4 frames. The action is the mean of the three outputs.
+The networks learned from a privileged expert controller (behavior cloning + DAgger, see train.py). The expert is used only to
+label training data; it is not loaded or called here. Runs on the CPU.
 """
 from pathlib import Path
 
@@ -33,9 +21,7 @@ def _rgb_to_gray(frame: np.ndarray) -> np.ndarray:
 
 
 class _SmallCNN(nn.Module):
-    """Must stay architecturally identical to agents/agent_A_imitation/model.py's
-    SmallCNN (copied here so this folder is self-contained per the submission
-    rules -- no imports reaching outside MODEL_DIR)."""
+    """Same network as SmallCNN in training/agents/agent_A_imitation/model.py, copied so that this file needs no other module."""
 
     def __init__(self, in_channels: int = FRAME_STACK):
         super().__init__()
@@ -62,11 +48,11 @@ class _SmallCNN(nn.Module):
 class Agent:
     def __init__(self):
         torch.set_num_threads(1)  # keep inference light/predictable on CPU
-        self.model = _SmallCNN()
-        ckpt = torch.load(MODEL_DIR / "weights.pt", map_location="cpu")
-        state_dict = ckpt["model"] if isinstance(ckpt, dict) and "model" in ckpt else ckpt
-        self.model.load_state_dict(state_dict)
-        self.model.eval()
+        self.models = []  # ensemble: the action is the mean over several independently trained networks
+        for state_dict in torch.load(MODEL_DIR / "weights.pt", map_location="cpu")["models"]:
+            m = _SmallCNN()
+            m.load_state_dict(state_dict)
+            self.models.append(m.eval())
         self._stack = None
 
     def reset(self, seed: int) -> None:
@@ -80,5 +66,5 @@ class Agent:
             self._stack = np.concatenate([self._stack[1:], gray[None, :, :]], axis=0)
         with torch.no_grad():
             x = torch.from_numpy(self._stack[None]).float()
-            action = self.model(x)[0].numpy()
+            action = torch.stack([m(x)[0] for m in self.models]).mean(0).numpy()
         return action.astype(np.float32)

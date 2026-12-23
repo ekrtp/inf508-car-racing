@@ -1,25 +1,10 @@
-"""Training-time environment wrapper for PPO (Agent B).
+"""Training environment of the PPO agent.
 
-- Action repeat (frame skip): the chosen action is held for `action_repeat`
-  physics steps; only the LAST of those is rendered (via
-  common/fast_render.py's FastRenderCarRacing render=False on the throwaway
-  steps) -- this is a training-throughput trick only, it does not change
-  what the final submitted agent does (the submitted agent.py gets a fresh
-  observation from the grading harness every single env.step() regardless;
-  action-repeat just means our own policy network is allowed to reuse its
-  last decision for a few of those steps, both in training and at inference,
-  trading reaction time for speed -- tuned on selection seeds, see
-  EXPERIMENTS.md).
-- Frame stack: last FRAME_STACK grayscale frames, same preprocessing as
-  Agent A (agents/agent_A_imitation/model.py's rgb_to_gray) so the two
-  agents are at least comparable in what visual information they start from
-  (their architectures/training are otherwise unrelated -- no weight
-  sharing, no warm start).
-- Privileged critic features: PRIVILEGED (env-internal) state exposed ONLY
-  for the critic's value estimate during training (asymmetric actor-critic).
-  The actor network never receives these; the submitted Agent.predict() in
-  submission/Group_XX/PPO_Beta/agent.py never reads env internals, only the
-  actor's forward pass on pixels. This must be stated plainly in the report.
+- Action repeat: one decision is held for `action_repeat` physics steps and only the last of them is rendered. The submitted
+  agent.py also decides on every second frame only, so training and inference match.
+- Frame stack: the last FRAME_STACK grayscale frames, same preprocessing as the imitation agent.
+- Privileged features (car state, position on the track) go ONLY to the critic during training. The actor and the submitted
+  agent see pixels only.
 """
 import json
 from pathlib import Path
@@ -92,8 +77,9 @@ class CarRacingPPOEnv(gym.Env):
     metadata = {"render_modes": []}
 
     def __init__(self, seeds, action_repeat: int = 4, max_steps: int = 1000, eval_mode: bool = False,
-                 rng_seed: int = 0):
+                 rng_seed: int = 0, goal_shaping: bool = True):
         super().__init__()
+        self.goal_shaping = goal_shaping  # stage 1 (ppo_v2) trains without it, stage 2 (ppo_v3) with it
         self.seeds = list(seeds)
         self.action_repeat = action_repeat
         self.max_steps = max_steps
@@ -146,7 +132,7 @@ class CarRacingPPOEnv(gym.Env):
         elif not (self.eval_mode or terminated or truncated) and self._frames_used - self._last_progress >= STUCK_FRAMES:
             total_reward += STUCK_PENALTY
             truncated = True
-        if not self.eval_mode:
+        if self.goal_shaping and not self.eval_mode:
             total_reward += self._goal_shaping(bool(info.get("lap_finished", False)))
         gray = rgb_to_gray(obs)
         self._stack = np.concatenate([self._stack[1:], gray[None]], axis=0)

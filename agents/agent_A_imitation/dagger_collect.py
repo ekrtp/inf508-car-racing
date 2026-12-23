@@ -1,21 +1,8 @@
-"""DAgger data collection: roll out the CURRENT student CNN (not the expert)
-to visit the states ITS OWN policy actually reaches, and at every visited
-state query the privileged expert for the action it would have taken from
-there -- that relabeled (observation, expert_action) pair is what gets added
-to the training set. The env is advanced using the STUDENT's action (so the
-rollout follows the student's own distribution, which is the entire point of
-DAgger: plain behavior cloning only ever sees expert-distribution states, and
-drifts the first time the student makes a small mistake the expert never
-would have, landing in a state it's never been trained on).
+"""DAgger collection: the student drives, the expert labels every state the student reaches.
 
-The expert is queried for its opinion WITHOUT acting -- it reads env
-internals purely to compute what it would do from the current state, exactly
-as it already does for initial data collection; this is still "privileged,
-data-generation only," never part of a submitted agent.
+The environment always advances with the student's action, so the data follows the student's own state distribution.
 
-Usage:
-    python -m agents.agent_A_imitation.dagger_collect --ckpt runs/agent_A_bc/bc_v1/ckpt.pt \
-        --start 0 --count 50 --out data/dagger_round1/shard_0.npz
+    python -m agents.agent_A_imitation.dagger_collect --ckpt runs/agent_A_bc/bc_v1/ckpt.pt --start 300 --count 100 --out data/dagger_round1/shard_0.npz
 """
 import argparse
 import json
@@ -34,7 +21,7 @@ import gymnasium as gym
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT))
 from agents.agent_A_imitation.model import SmallCNN, FrameStacker  # noqa: E402
-from expert.expert_controller import PurePursuitExpert, ExpertParams  # noqa: E402
+from expert.expert_controller import PurePursuitExpert, ExpertParams, without_recovery  # noqa: E402
 
 
 def load_student(ckpt_path: Path, device):
@@ -114,6 +101,7 @@ def main():
     ap.add_argument("--params-file", type=Path, default=ROOT / "expert" / "best_params.json")
     ap.add_argument("--seeds-file", type=Path, default=ROOT / "common" / "seeds.json")
     ap.add_argument("--device", default="cpu")
+    ap.add_argument("--no-recovery", action="store_true", help="expert without recovery mode (rounds before it existed)")
     args = ap.parse_args()
 
     seed_data = json.loads(args.seeds_file.read_text())
@@ -124,6 +112,8 @@ def main():
     device = torch.device(args.device)
     student = load_student(args.ckpt, device)
     expert_params = load_expert_params(args.params_file)
+    if args.no_recovery:
+        expert_params = without_recovery(expert_params)
 
     print(f"DAgger round collecting {len(seeds)} episodes (train[{args.start}:{args.start+args.count}]) "
           f"using student={args.ckpt}")

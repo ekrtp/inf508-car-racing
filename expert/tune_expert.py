@@ -1,18 +1,8 @@
-"""CMA-ES tuning of the privileged expert's control gains.
+"""CMA-ES tuning of the expert's driving gains (12 parameters, fitness = mean reward on the first 6 `selection` tracks).
 
-Only uses FastCarRacing with render=False for every step: the expert reads
-raw env/Box2D state directly (no pixels at all), so during tuning we never
-need to pay the rendering cost. ~3400 steps/s here vs ~70-115 steps/s with
-rendering -> the whole CMA-ES search below (pop=12 x ~30 gens x 6 seeds x
-<=1000 steps) finishes in a few minutes instead of hours.
+The expert needs no pixels, so tuning runs without rendering. The result is checked on the next 10 `selection` tracks.
 
-Fitness = mean per-episode reward over the TUNE_SEEDS (a fixed slice of the
-"selection" seed set -- tuning gains counts as hyperparameter selection, so
-by protocol this must not touch train or test seeds). A second, disjoint
-slice (VERIFY_SEEDS) checks the winner doesn't just overfit the tuning
-seeds before we accept it.
-
-Run: python expert/tune_expert.py --generations 30 --popsize 12
+    python expert/tune_expert.py --generations 40 --popsize 12
 """
 import argparse
 import json

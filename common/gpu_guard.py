@@ -1,7 +1,4 @@
-"""Shared helper: don't start a GPU job if another job (the recap-video
-pipeline's Whisper alignment, in particular) is using the card. Policy from
-the owner: check nvidia-smi before any GPU job; if free memory < 2.5 GB,
-wait and retry instead of failing/erroring out.
+"""Pick a device: wait until enough GPU memory is free, otherwise use the CPU. Useful on a shared GPU.
 """
 import subprocess
 import time
@@ -21,9 +18,7 @@ def free_vram_mib() -> int:
 
 def wait_for_vram(min_free_mib: int = 2560, poll_seconds: int = 30, max_wait_seconds: int = 3600,
                    on_wait=None) -> bool:
-    """Block (polling) until at least `min_free_mib` is free, or give up after
-    `max_wait_seconds` and return False (caller should fall back to CPU or
-    skip). Never kills/touches anyone else's process -- purely a wait-and-retry."""
+    """Block until at least `min_free_mib` is free; return False after `max_wait_seconds`."""
     waited = 0
     while True:
         free = free_vram_mib()

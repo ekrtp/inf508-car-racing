@@ -1,25 +1,12 @@
-"""Privileged expert controller for CarRacing-v3.
+"""Privileged expert controller. It labels training data for the imitation agent and is never part of a submitted agent.
 
-IMPORTANT: this controller reads env.unwrapped internals (car hull
-position/angle/angular velocity, and the track centerline polyline). That is
-only legal for GENERATING TRAINING DATA (behavior cloning / DAgger labels for
-Agent A). It must never be used inside a submitted Agent.predict(), which may
-only see the 96x96x3 pixel observation and its own internal state.
+It reads the car state and the track centerline from env.unwrapped. Steering: pure pursuit toward a lookahead point whose distance
+grows with speed. Speed: a target speed that drops with the largest curvature inside the braking distance. Recovery: off the road or
+sideways, it drives slowly to the first unvisited tile.
 
-Algorithm: pure-pursuit steering toward a lookahead point on the track
-centerline (lookahead distance grows with speed), plus a curvature-aware
-target-speed controller (slow down before bends, accelerate on straights) to
-reduce wheel-spin and keep the car from sliding off on sharp turns. Steering
-commands are rate-limited to reduce oscillation per-frame.
-
-Coordinate convention (reverse-engineered empirically on this gym version,
-see NOTES.md "expert calibration"): both car.hull.angle and the track's beta
-use the same convention where the forward unit vector is
-(-sin(angle), cos(angle)), and the env applies car.steer(-action[0]) so a
-POSITIVE steer action rotates angle in the NEGATIVE direction. Verified by
-direct simulation: steer=+0.5 for 20 steps shrank hull.angle.
+Angles: the forward unit vector is (-sin(angle), cos(angle)); a positive steering action turns the car clockwise.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -48,9 +35,8 @@ class ExpertParams:
     target_speed_up_alpha: float = 0.12    # EMA weight reacting to a higher target (accelerate gently)
     gas_steer_penalty: float = 0.5   # reduce gas when steering hard (anti wheel-spin)
 
-    # --- recovery mode (session 4): only active when clearly off-nominal, so
-    # normal driving (and all existing BC/DAgger labels generated under normal
-    # driving) is completely unaffected. Added because normal driving asks for
+    # --- recovery mode: only active when clearly off-nominal, normal driving is
+    # unaffected. Needed because normal driving asks for
     # v_max (~93 car-units) regardless of road contact -- on grass (much lower
     # friction) that just spins the wheels -- and _nearest_index only searches
     # a narrow +-window around the last known track index, so a large
@@ -63,6 +49,11 @@ class ExpertParams:
     recovery_target_speed: float = 18.0   # m/s; LOW target speed while recovering (tuned on train seeds, 10-25 sweep)
     recovery_gas: float = 0.25            # fixed gentle gas while recovering (no curvature-based accel/brake logic)
     recovery_lookahead_pts: int = 6       # track points ahead of the first unvisited tile to aim for (short, reachable)
+
+
+def without_recovery(p: ExpertParams) -> ExpertParams:
+    """Same driving gains, recovery thresholds out of reach (the expert that labeled the expert data and DAgger rounds 1 and 2)."""
+    return replace(p, recovery_grass_wheels=5, recovery_heading_err=999.0, recovery_slip_angle=999.0, recovery_lost_dist=1e9)
 
 
 class PurePursuitExpert:

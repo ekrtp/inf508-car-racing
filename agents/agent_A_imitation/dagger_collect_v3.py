@@ -1,35 +1,8 @@
-"""DAgger round 3: standard DAgger (student drives, expert relabels every
-frame) PLUS deliberately manufactured recovery exposure, now that the
-recovery-capable expert can actually demonstrate recovery most of the time
-(67% on induced excursions, see EXPERIMENTS.md "Expert recovery mode" --
-the owner's explicit gate: "go on only if recovery works in clearly more
-than half the cases").
+"""DAgger round 3: standard DAgger plus forced mistakes, labeled by the expert with recovery mode.
 
-Per episode: the student drives normally (env advanced by the student's own
-action, expert relabels every visited state -- standard DAgger, same as
-rounds 1-2) until it hits a genuine corner (own-steer-command + rotating +
-fast, same detection as expert/test_recovery.py) at least `min_warmup`
-steps in. At that point, a short disturbance burst (straight + full
-throttle, "failed to turn" -- the real mechanism behind bc_v2's two
-forensically diagnosed failures) overrides the action for a few frames.
-THESE DISTURBANCE FRAMES ARE NEVER RECORDED (no (observation, action) pair
-added to the buffers at all, labeled or not) -- the owner's explicit
-instruction.
-
-After the burst, each episode independently (coin flip) either:
-  - "expert_takeover": the EXPERT drives (chooses AND executes the action)
-    for the rest of the episode -- gives clean, complete recovery
-    trajectories labeled by the expert's own successful driving.
-  - "student_continues": hand control back to the STUDENT (standard DAgger
-    again) -- visits the student's own post-mistake distribution, however
-    good or bad its own recovery attempt is, with the expert relabeling.
-Both halves keep recording (observation, expert_action) pairs normally
-(this is exactly what DAgger always records -- only the disturbance itself
-is excluded).
-
-If the student never hits a qualifying corner in max_search steps, the
-episode just runs as plain DAgger with no disturbance (still valid, useful
-data).
+The student drives and the expert labels every state. Once per episode, in a corner, a short burst (straight on, full throttle)
+pushes the car off its line. The burst itself is never recorded. Afterwards, with equal probability, either the expert drives the rest
+of the episode (clean recovery demonstrations) or the student continues (its own states after a mistake).
 """
 import argparse
 import json
@@ -170,6 +143,7 @@ def main():
     ap.add_argument("--seeds-file", type=Path, default=ROOT / "common" / "seeds.json")
     ap.add_argument("--device", default="cpu")
     ap.add_argument("--rng-seed", type=int, default=3)
+    ap.add_argument("--max-steps", type=int, default=1000)
     args = ap.parse_args()
 
     seed_data = json.loads(args.seeds_file.read_text())
@@ -184,7 +158,7 @@ def main():
 
     print(f"DAgger round 3 collecting {len(seeds)} episodes (train[{args.start}:{args.start+args.count}]) "
           f"using student={args.ckpt}, recovery-capable expert, disturbance+takeover")
-    obs, act, seed_arr, t_arr, ep_stats = collect_round3(seeds, student, device, expert_params, rng)
+    obs, act, seed_arr, t_arr, ep_stats = collect_round3(seeds, student, device, expert_params, rng, max_steps=args.max_steps)
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(args.out, obs=obs, act=act, seed=seed_arr, t=t_arr)

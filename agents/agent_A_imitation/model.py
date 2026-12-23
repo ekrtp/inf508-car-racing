@@ -1,19 +1,7 @@
-"""Small CNN for CarRacing-v3 behavior cloning (Agent A).
+"""CNN of the imitation agent.
 
-Input: a stack of the last FRAME_STACK grayscale 96x96 frames (values in
-[0,1]), channel-stacked -> (FRAME_STACK, 96, 96). Grayscale + short stack is
-the classic Atari-style choice: cheap, and the stack gives the network a way
-to sense motion/speed, which a single frame can't (though the HUD speedometer
-bar baked into the bottom of the pixel observation also carries that signal
-and is NOT cropped out here -- the network is free to learn to read it).
-
-Output: 3 continuous heads
-    steer in [-1, 1] via tanh
-    gas   in [0, 1]  via sigmoid
-    brake in [0, 1]  via sigmoid
-kept as a single Linear(..., 3) followed by the three activations, so the
-model stays tiny and CPU inference stays cheap (required: inference must be
-CPU-only and light for the submitted Agent).
+Input: the last FRAME_STACK grayscale frames, values in [0, 1]. The stack lets the network sense motion; the indicator bar at the
+bottom of the image is kept. Output: steering in [-1, 1] (tanh), gas and brake in [0, 1] (sigmoid).
 """
 import numpy as np
 import torch
@@ -31,9 +19,7 @@ def rgb_to_gray(frame: np.ndarray) -> np.ndarray:
 
 
 class FrameStacker:
-    """Maintains the agent's own rolling frame-stack state across predict()
-    calls (this is "the agent's own internal state", explicitly allowed by
-    the assignment -- it never touches env internals)."""
+    """Rolling stack of the last k grayscale frames."""
 
     def __init__(self, k: int = FRAME_STACK, size: int = IMG_SIZE):
         self.k = k

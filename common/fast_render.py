@@ -1,45 +1,8 @@
-"""Fast training-time renderer for CarRacing-v3.
+"""CarRacing with a faster renderer. Training only.
 
-Finding (measured on this machine, see EXPERIMENTS.md): a full `_render()`
-call costs ~13.5 ms, split as:
-    Surface() reallocation      ~1.16 ms  (new pygame.Surface every frame)
-    _render_road                ~8.35 ms  (DOMINANT: iterates a hardcoded
-                                            20x20=400-patch grass checkerboard
-                                            plus every road tile, EVERY frame,
-                                            regardless of what's on screen)
-    pygame.transform.smoothscale ~1.91 ms (1000x800 -> 96x96 downsample)
-    Font() reconstruction        ~0.43 ms (rebuilt from the font file every
-                                            frame instead of cached)
-    car.draw + indicators        ~0.22 ms
-
-This module does NOT change resolution, zoom, or the smoothscale step (that
-would make the output an approximation and need a pixel-difference
-tolerance). Instead it exploits the fact that `_draw_colored_polygon` already
-has to decide per-polygon whether a shape is on-screen before it bothers
-calling into pygame -- it just does that check AFTER transforming every
-corner of every one of ~400+ shapes, every frame, in a Python loop. We
-compute the same "is this on screen" answer BEFORE the per-polygon loop,
-vectorized over all candidate shapes at once with numpy, using a generous
-(safety-margined) circular viewport radius in world coordinates -- the
-window is 1000x800, so any rotation of the car-relative camera is covered by
-testing against the window's half-diagonal, inflated by a margin for each
-shape's own size. Shapes outside that radius provably cannot touch the
-visible window (same guarantee the original MAX_SHAPE_DIM-margined bounds
-check gives, just computed before the expensive per-corner transform loop,
-and for every candidate at once instead of one Python object at a time).
-Net effect: pixel-IDENTICAL output to the unmodified env (verified in
-expert/bench_fast_render.py), at a measured ~Nx speedup (see that script for
-the number) because most of the 400 grass patches and most road tiles are
-off-camera at any given moment.
-
-Also caches the big-reward-number Font object (rebuilt every frame in the
-original) and reuses the window Surface's backing array instead of calling
-`pygame.Surface(...)` fresh every frame.
-
-Usage: identical to FastCarRacing (same step(action, render) contract); this
-class additionally overrides the rendering internals when render=True.
-NEVER used for reported numbers -- training throughput only. Final
-evaluation always goes through the real, totally unmodified `gym.make(...)`.
+The original draws 400 grass patches and every road tile on each frame and checks visibility per polygon. Here the invisible shapes are
+removed first with one vectorized distance test, and the window surface and the font are reused. The output is pixel-identical to the
+original (checked on 488 frames of 8 tracks). Evaluation always uses the unmodified gymnasium environment.
 """
 import numpy as np
 import pygame

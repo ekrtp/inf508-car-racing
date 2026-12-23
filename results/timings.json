@@ -1,0 +1,59 @@
+{
+  "unit": "seconds",
+  "expert_tuning_s": 855.8,
+  "collect": {
+    "expert": {
+      "wall_s": 1698.0,
+      "episodes": 300,
+      "frames": 233062,
+      "processes": 3
+    },
+    "dagger1": {
+      "wall_s": 1054.4,
+      "episodes": 100,
+      "frames": 82215,
+      "processes": 1
+    },
+    "dagger2": {
+      "wall_s": 1840.7,
+      "episodes": 100,
+      "frames": 78953,
+      "processes": 1
+    },
+    "dagger3": {
+      "wall_s": 1831.8,
+      "episodes": 100,
+      "frames": 90746,
+      "processes": 1
+    }
+  },
+  "bc_train": {
+    "bc_v1": {
+      "epochs": 30,
+      "wall_s": 2121.5
+    },
+    "bc_v2": {
+      "epochs": 15,
+      "wall_s": 616.7
+    },
+    "bc_v3": {
+      "epochs": 15,
+      "wall_s": 2163.7
+    },
+    "bc_v4": {
+      "epochs": 18,
+      "wall_s": 4044.7
+    }
+  },
+  "ppo_train": {
+    "stage1": {
+      "decisions": 1351680,
+      "wall_s": 8042.1
+    },
+    "end": {
+      "update": 918,
+      "decisions": 5646336,
+      "wall_s": 32939.4
+    }
+  }
+}

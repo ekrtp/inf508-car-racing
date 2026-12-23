@@ -4,7 +4,7 @@ named seed set from common/seeds.json, with the UNMODIFIED gymnasium env
 a CSV and prints aggregate stats.
 
 Usage:
-    python common/eval_harness.py --agent submission/Group_XX/PPO_Beta \
+    python common/eval_harness.py --agent path/to/PPO_Beta \
         --seeds selection --episodes 20 --out results/ppo_beta_selection.csv
 
 Seed set names: public | train | selection | test (see common/seeds.json).

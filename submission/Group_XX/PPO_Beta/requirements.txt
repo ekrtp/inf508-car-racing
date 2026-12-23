@@ -1,3 +1,0 @@
-# Imitation CNN (Agent A) inference requirements: CPU-only torch, numpy.
-numpy
-torch==2.6.0

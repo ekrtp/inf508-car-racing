@@ -1,0 +1,4 @@
+generated/*
+!generated/numbers.tex
+!generated/curves.pdf
+!generated/curves.png

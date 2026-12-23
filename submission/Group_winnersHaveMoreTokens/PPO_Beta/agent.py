@@ -1,18 +1,8 @@
-"""Template for submission/Group_XX/PPO_Beta/agent.py -- copy this in once
-real PPO weights exist (don't overwrite the placeholder heuristic there
-before that, or the submission folder stops passing validate.py in the
-meantime). See that folder's current placeholder for why it must stay valid.
+"""PPO agent with a Beta policy.
 
-Agent B: PPO actor with a Beta policy (pixels only at inference). The
-critic (which sees privileged env-internal state during TRAINING) and the
-whole PPO training loop are NOT part of the submission folder -- only the
-trained actor's forward pass runs there, CPU-only, exactly like the
-interface requires. See agents/agent_B_ppo/ for training code and
-EXPERIMENTS.md for the asymmetric-critic design note.
-
-Uses the mode of the Beta distribution (deterministic) at inference, not a
-stochastic sample, since the grading harness wants a single reproducible
-action per observation.
+Input: the 96x96x3 RGB observation only, converted to grayscale and stacked over the last 4 decisions. The network returns a Beta
+distribution for steering and for one pedal axis; the agent acts with the mode of that distribution, so it is deterministic.
+Runs on the CPU. weights.pt holds the actor; the critic is used in training only and is not loaded here.
 """
 from pathlib import Path
 
@@ -29,7 +19,7 @@ MAX_BRAKE = 0.8
 
 
 def _to_env_action(x: np.ndarray) -> np.ndarray:
-    """Copy of to_env_action() in agents/agent_B_ppo/model.py: steering + one pedal axis."""
+    """Steering + one pedal axis (brake below PEDAL_ZERO, gas above it). Same as to_env_action() in the training code."""
     steer = 2.0 * x[0] - 1.0
     gas = np.clip((x[1] - PEDAL_ZERO) / (1.0 - PEDAL_ZERO), 0.0, 1.0)
     brake = MAX_BRAKE * np.clip((PEDAL_ZERO - x[1]) / PEDAL_ZERO, 0.0, 1.0)
@@ -42,8 +32,7 @@ def _rgb_to_gray(frame: np.ndarray) -> np.ndarray:
 
 
 class _BetaActor(nn.Module):
-    """Must stay architecturally identical to agents/agent_B_ppo/model.py's
-    BetaActor (copied here so the submission folder is self-contained)."""
+    """Same network as BetaActor in training/agents/agent_B_ppo/model.py, copied so that this file needs no other module."""
 
     def __init__(self, in_channels: int = FRAME_STACK):
         super().__init__()
@@ -77,7 +66,7 @@ class Agent:
         self.model.load_state_dict(state_dict)
         self.model.eval()
         self._stack = None
-        self.action_repeat = 1  # overwritten by weights-paired config.json if present
+        self.action_repeat = 1  # config.json holds the value used in training
         cfg_path = MODEL_DIR / "config.json"
         if cfg_path.exists():
             import json
@@ -91,11 +80,7 @@ class Agent:
         self._t = 0
 
     def predict(self, observation: np.ndarray) -> np.ndarray:
-        # action-repeat: only recompute every `action_repeat` calls, matching
-        # the training-time throughput trick -- the ENV still gets a fresh
-        # action every call (required by the interface), we just cache our
-        # own decision cheaply in between, exactly like a real low-reaction-
-        # rate controller would.
+        # Decide on every `action_repeat`-th frame and hold the action in between, as in training.
         if self._t % self.action_repeat == 0 or self._cached_action is None:
             # the stack advances once per DECISION, as in training (frames are action_repeat steps apart)
             gray = _rgb_to_gray(observation)

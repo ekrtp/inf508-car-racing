@@ -1,28 +1,9 @@
-"""Training-only CarRacing speedup: skip pixel rendering on frames whose
-observation nobody will see.
+"""CarRacing that can skip rendering on frames whose observation nobody reads. Training only.
 
-Why this is correct: gymnasium's CarRacing.step() always calls
-self._render("state_pixels") to produce the observation, even though reward,
-termination and the track/tile bookkeeping all come from Box2D's contact
-listener (FrictionDetector) firing during world.Step() -- rendering has no
-effect on physics or reward. Measured on this machine: physics-only step
-~9100 steps/s, render-only ~115 steps/s. Rendering is >95% of wall time.
+Reward, termination and tile counting come from Box2D's contact listener, not from the image, so skipping the image changes nothing
+else. Rendering is more than 95 % of the time of a normal step. Evaluation always uses the unmodified gymnasium environment.
 
-So when a controller uses action-repeat / frame-skip (holds one action for k
-physics steps and only needs the observation on the last of those k), we can
-suppress _render on the k-1 throwaway steps. This changes nothing about
-physics, reward, termination, or info -- only skips pixel generation for
-frames whose pixels are provably never read. The unmodified gym env (through
-validate.py / common/eval_harness.py) is always used for every number that
-goes in a report; this subclass is for training/data-collection throughput
-only.
-
-Usage:
-    env = FastCarRacing(render_mode=None)
-    obs, info = env.reset(seed=123)
-    obs, reward, terminated, truncated, info = env.step(action, render=True)
-    # cheap "throwaway" physics step, obs is stale/None, do not use it:
-    _, reward, terminated, truncated, info = env.step(action, render=False)
+    obs, reward, terminated, truncated, info = env.step(action, render=False)  # obs is stale, do not use it
 """
 import numpy as np
 from gymnasium.envs.box2d.car_racing import CarRacing, FPS, PLAYFIELD

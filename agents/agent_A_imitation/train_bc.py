@@ -1,14 +1,9 @@
-"""Behavior-cloning trainer for Agent A's CNN.
+"""Behavior-cloning trainer (mean squared error on the expert's action).
 
-Checkpoints every epoch to runs/agent_A_bc/<run_name>/ckpt.pt (model + optimizer
-+ epoch) and resumes automatically from it if present, so this can be killed
-and restarted with the exact same command (see STATE.md for the convention).
-Also writes runs/agent_A_bc/<run_name>/metrics.csv (one row per epoch: train
-loss, val loss, wall time) for the learning-curve figure in the report.
+Writes runs/agent_A_bc/<run_name>/ckpt.pt after every epoch and resumes from it, best.pt for the lowest validation loss, and
+metrics.csv with the learning curve.
 
-Usage:
-    python -m agents.agent_A_imitation.train_bc --data-glob "data/expert_bc/shard_*.npz" \
-        --run-name bc_v1 --epochs 30
+    python -m agents.agent_A_imitation.train_bc --data-glob "data/expert_bc/shard_*.npz" --run-name bc_v1 --epochs 30
 """
 import argparse
 import csv
@@ -28,10 +23,7 @@ from agents.agent_A_imitation.model import SmallCNN  # noqa: E402
 
 
 def episode_split(full_ds: BCDataset, val_frac: float, seed: int = 0):
-    """Split by EPISODE, not by frame (session 4 fix, per the owner's review:
-    neighbouring frames within an episode are nearly identical, so a random
-    per-frame split leaks near-duplicates into both train and val and hides
-    overfitting -- holding out whole episodes is the honest version)."""
+    """Hold out whole episodes: neighbouring frames are nearly identical, a per-frame split would leak them into validation."""
     n_episodes = len(full_ds.windows)
     rng = np.random.default_rng(seed)
     order = rng.permutation(n_episodes)
@@ -56,8 +48,7 @@ def main():
     ap.add_argument("--num-workers", type=int, default=2)
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     ap.add_argument("--lr-schedule", choices=["constant", "cosine"], default="cosine",
-                     help="cosine: CosineAnnealingLR over --epochs (session 4 fix, per the owner: bc_v3's val "
-                          "loss was still falling at epoch 15 with a constant LR, likely undertrained)")
+                     help="cosine: CosineAnnealingLR over --epochs")
     ap.add_argument("--early-stop-patience", type=int, default=6,
                      help="stop if val_loss doesn't improve for this many epochs (0 disables)")
     args = ap.parse_args()
@@ -144,6 +135,7 @@ def main():
 
         if val_loss < best_val_loss - 1e-5:
             best_val_loss = val_loss
+            torch.save({"model": model.state_dict(), "epoch": epoch, "val_loss": val_loss}, run_dir / "best.pt")
             epochs_since_improvement = 0
         else:
             epochs_since_improvement += 1

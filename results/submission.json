@@ -1,0 +1,7 @@
+{
+  "ppo_update": 519,
+  "ppo_weights": "runs/eval_tmp/ppo_v3_u519/weights.pt",
+  "ppo_selection_csv": "results/agent_B_ppo_v3_u519_selection50.csv",
+  "imitation": "mean action of bc_v2, bc_v3 and bc_v4",
+  "imitation_selection_csv": "results/agent_A_bc_ens234_selection50.csv"
+}

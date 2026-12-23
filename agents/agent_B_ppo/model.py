@@ -1,25 +1,11 @@
-"""PPO actor-critic for Agent B: Beta-distribution policy (bounded actions,
-reported stronger than Gaussian for CarRacing-like continuous control per
-arXiv 2111.02202), asymmetric critic (sees privileged state + pixels during
-TRAINING only).
+"""Networks of the PPO agent: Beta-policy actor (pixels only) and privileged critic (training only).
 
-Action convention: internally we sample x in [0,1]^3 from
-Beta(alpha_i, beta_i) per-dimension (never a raw Gaussian clipped/squashed --
-Beta is naturally bounded on [0,1], no tanh-squash log-prob correction
-needed). Log-probs stay in this [0,1] "x-space"; to_env_action() maps x to the
-env's action only when calling env.step(). x has TWO dimensions: steering and
-one pedal axis (brake below PEDAL_ZERO, gas above it). With separate gas and
-brake dimensions an untrained policy holds both at ~0.5, the brake wins and the
-car crawls (mean speed 4 vs 19 with one axis), so it never sees any reward.
+The policy samples x in [0,1]^2 from Beta(alpha, beta), so actions are bounded without clipping or tanh correction (Beta policy
+for CarRacing: arXiv 2111.02202). Log-probabilities stay in x-space; to_env_action() maps x to the environment's action.
+x has two dimensions: steering and ONE pedal axis (brake below PEDAL_ZERO, gas above it). With separate gas and brake outputs an
+untrained policy holds both near 0.5, the brake wins and the car barely moves, so it never sees a reward.
 
-Architecture mirrors Agent A's SmallCNN deliberately where it's a neutral
-choice (frame-stack size, conv stem) just to have one less confound when
-comparing them, but everything else is different: actor outputs a
-distribution not a point estimate, there's a separate critic with privileged
-inputs, and training is PPO (on-policy, GAE, clipped surrogate) not
-behavior cloning. No weight sharing and no warm start from Agent A's
-checkpoint -- the owner's explicit instruction, to keep the "two different
-algorithms" comparison honest.
+The convolutional stem has the same shape as in the imitation agent; no weights are shared and there is no warm start.
 """
 import numpy as np
 import torch
@@ -86,9 +72,7 @@ class BetaActor(nn.Module):
 
 
 class PrivilegedCritic(nn.Module):
-    """Pixels + privileged env-internal features -- TRAINING ONLY. Never part
-    of the submitted agent; this is the 'critic sees privileged state' choice
-    the owner explicitly allowed as long as the actor stays pixels-only."""
+    """Pixels + privileged environment state. Training only, not part of the submitted agent."""
 
     def __init__(self, in_channels: int = FRAME_STACK, priv_dim: int = 8):
         super().__init__()

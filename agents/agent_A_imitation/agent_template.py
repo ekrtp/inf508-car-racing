@@ -1,20 +1,8 @@
-"""Template for submission/Group_XX/Imitation_CNN/agent.py -- copy this in
-(with weights.pt) once Agent A's training/DAgger has produced a checkpoint
-you're satisfied with; do NOT overwrite the placeholder heuristic there
-before that, or the submission folder stops passing validate.py in the
-meantime.
+"""Imitation agent: a CNN that maps pixels to steering, gas and brake.
 
-Agent A: imitation-learned CNN (behavior cloning from a privileged expert,
-refined with DAgger). Self-contained: only numpy + torch (CPU), relative
-paths from MODEL_DIR, no network/training/env access at inference.
-
-The privileged expert used to GENERATE the training data (see
-expert/expert_controller.py and EXPERIMENTS.md in the project root) is
-NOT part of this folder and is never invoked at inference -- it was only
-ever used offline to label pixel observations collected by driving the real
-env, and later to relabel this student's own rollouts during DAgger. This
-Agent only ever sees the 96x96x3 pixel observation and its own internal
-frame-stack state, exactly like the interface requires.
+Input: the 96x96x3 RGB observation only, converted to grayscale and stacked over the last 4 frames. The network returns the action directly.
+The networks learned from a privileged expert controller (behavior cloning + DAgger, see train.py). The expert is used only to
+label training data; it is not loaded or called here. Runs on the CPU.
 """
 from pathlib import Path
 
@@ -33,9 +21,7 @@ def _rgb_to_gray(frame: np.ndarray) -> np.ndarray:
 
 
 class _SmallCNN(nn.Module):
-    """Must stay architecturally identical to agents/agent_A_imitation/model.py's
-    SmallCNN (copied here so this folder is self-contained per the submission
-    rules -- no imports reaching outside MODEL_DIR)."""
+    """Same network as SmallCNN in training/agents/agent_A_imitation/model.py, copied so that this file needs no other module."""
 
     def __init__(self, in_channels: int = FRAME_STACK):
         super().__init__()

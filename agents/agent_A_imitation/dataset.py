@@ -1,25 +1,8 @@
-"""Builds frame-stacked (X, y) training windows from expert_bc npz shards.
+"""Frame-stacked (observation, action) training windows from the .npz shards.
 
-Each shard has flat arrays obs/act/seed/t where t resets to 0 at the start of
-every episode. We group contiguous runs of the same seed and build a
-FRAME_STACK window ending at each frame (left-padded with repeats of the
-first frame, matching agents/agent_A_imitation/model.py's FrameStacker so
-train/inference preprocessing matches exactly).
-
-Session 4 performance fix: __getitem__ used to rebuild each window with a
-fresh np.concatenate/np.repeat call (and rgb_to_gray was called once PER
-FRAME in a Python loop at load time) -- both pure per-sample Python/numpy
-overhead with no vectorization. Switched to (a) one vectorized rgb_to_gray
-call per episode instead of per frame, and (b) precomputing all sliding
-windows per episode ONCE via numpy's sliding_window_view (a zero-copy view,
-not a real copy) so __getitem__ becomes a cheap slice. This is the "load
-data faster rather than train less" fix -- torch DataLoader num_workers>0
-was tried and made things WORSE on this machine: Windows uses spawn (not
-fork) for multiprocessing, so each worker process gets its own full
-pickled COPY of the dataset rather than sharing memory, which for a
-dataset this size (hundreds of thousands of frames) costs several GB AND
-several minutes PER WORKER just to reconstruct -- num_workers=0 with a
-vectorized __getitem__ is the right fix here, not more worker processes.
+A shard has flat arrays obs/act/seed/t; t restarts at 0 with every episode. The window of a frame ends at that frame and is padded
+on the left with the first frame, exactly as FrameStacker does at inference. All windows of an episode are one zero-copy
+sliding_window_view, so __getitem__ is a slice. Use num_workers=0 on Windows: spawned workers each get a full copy of the data.
 """
 from pathlib import Path
 from typing import List
@@ -63,12 +46,7 @@ class BCDataset(Dataset):
         for path in shard_paths:
             d = np.load(path)
             obs, act, seed_arr, t_arr = d["obs"], d["act"], d["seed"], d["t"]
-            # stale_mask (session 4): frames whose LABEL came from the OLD
-            # expert (no recovery mode) while off-road, flagged by
-            # expert/flag_stale_labels.py from the stored pixels -- dropped
-            # entirely rather than down-weighted (simpler to implement
-            # correctly: no per-sample weight plumbing needed through the
-            # DataLoader/loss, and these are a small minority of frames).
+            # optional mask from expert/flag_stale_labels.py: off-road frames labeled by the expert without recovery mode
             stale_path = path.with_suffix("").with_suffix(".stale_mask.npy")
             stale_mask = np.load(stale_path) if stale_path.exists() else np.zeros(len(obs), dtype=bool)
             for start, end in _episode_boundaries(seed_arr, t_arr):

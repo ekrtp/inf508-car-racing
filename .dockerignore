@@ -1,0 +1,7 @@
+*
+!student_files
+!submission
+**/__pycache__
+**/runs
+**/data
+**/data_smoke

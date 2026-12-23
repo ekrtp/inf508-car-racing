@@ -1,17 +1,9 @@
-"""PPO (Beta policy, asymmetric critic) training for Agent B -- from scratch,
-no RL library, no warm start from Agent A. Checkpoints every update to
-runs/agent_B_ppo/<run_name>/ckpt.pt and resumes automatically; logs
-runs/agent_B_ppo/<run_name>/metrics.csv (update, global_step, wall_time,
-policy_loss, value_loss, entropy, mean_train_ep_reward, eval_reward) for the
-report's learning-curve figure and training-time/budget numbers.
+"""PPO with a Beta policy and an asymmetric critic, written from scratch in PyTorch.
 
-Usage (smoke test, single process, tiny budget):
-    python -m agents.agent_B_ppo.ppo_train --run-name smoke --num-envs 1 \
-        --rollout-steps 64 --total-steps 2048 --eval-every 1 --eval-episodes 2
+A checkpoint is written after every update to runs/agent_B_ppo/<run_name>/ckpt.pt and the same command resumes from it.
+metrics.csv in the same folder holds the learning curve and the wall time.
 
-Usage (real run):
-    python -m agents.agent_B_ppo.ppo_train --run-name ppo_v1 --num-envs 3 \
-        --rollout-steps 512 --total-steps 2000000
+    python -m agents.agent_B_ppo.ppo_train --run-name ppo_v2 --num-envs 3 --total-steps 5000000 --no-goal-shaping
 """
 import argparse
 import csv
@@ -32,23 +24,20 @@ from agents.agent_B_ppo.model import ACT_DIM, FRAME_STACK, BetaActor, Privileged
 from common.gpu_guard import pick_device  # noqa: E402
 
 
-def make_vec_env(num_envs, seeds, action_repeat, max_steps, eval_mode=False, rng_seed=0):
+def make_vec_env(num_envs, seeds, action_repeat, max_steps, eval_mode=False, rng_seed=0, goal_shaping=True):
     if num_envs == 1:
         env = CarRacingPPOEnv(seeds, action_repeat=action_repeat, max_steps=max_steps, eval_mode=eval_mode,
-                              rng_seed=rng_seed)
+                              rng_seed=rng_seed, goal_shaping=goal_shaping)
         return _SyncWrapper([env])
     import gymnasium as gym
     fns = [lambda i=i: CarRacingPPOEnv(seeds, action_repeat=action_repeat, max_steps=max_steps, eval_mode=eval_mode,
-                                       rng_seed=rng_seed + i) for i in range(num_envs)]
+                                       rng_seed=rng_seed + i, goal_shaping=goal_shaping) for i in range(num_envs)]
     # SAME_STEP: the default NEXT_STEP mode inserts one fake transition (action ignored) after every episode
     return gym.vector.AsyncVectorEnv(fns, autoreset_mode=gym.vector.AutoresetMode.SAME_STEP)
 
 
 class _SyncWrapper:
-    """Minimal single-process vector-env shim (avoids subprocess overhead
-    for num_envs=1 smoke tests, which matters while other heavy workers --
-    expert data collection -- are already using the machine's worker
-    budget)."""
+    """Minimal single-process vector env for --num-envs 1 (no subprocesses)."""
 
     def __init__(self, envs):
         self.envs = envs
@@ -241,6 +230,11 @@ def main():
     ap.add_argument("--eval-episodes", type=int, default=8)
     ap.add_argument("--gpu-min-free-mib", type=int, default=2560)
     ap.add_argument("--device", default=None, help="override auto device selection")
+    ap.add_argument("--no-goal-shaping", action="store_true", help="plain reward without missed-tile penalty and lap bonus (stage 1)")
+    ap.add_argument("--init-from", type=Path, default=None,
+                    help="checkpoint of an earlier stage: networks, optimizer, step count and wall time are taken over")
+    ap.add_argument("--stop-at", type=int, default=None, help="end the run after this many decisions, before --total-steps")
+    ap.add_argument("--snapshot-every", type=int, default=0, help="also keep the actor as snap_u<update>.pt every N updates")
     args = ap.parse_args()
 
     run_dir = ROOT / "runs" / "agent_B_ppo" / args.run_name
@@ -272,6 +266,14 @@ def main():
         global_step = ck["global_step"]
         wall_before, best = ck["wall"], tuple(ck["best"])
         print(f"resumed from {ckpt_path} at update {start_update}, global_step {global_step}")
+    elif args.init_from:
+        ck = torch.load(args.init_from, map_location=device)
+        actor.load_state_dict(ck["actor"])
+        critic.load_state_dict(ck["critic"])
+        opt.load_state_dict(ck["opt"])
+        global_step, wall_before = ck["global_step"], ck["wall"]
+        start_update = global_step // (args.rollout_steps * args.num_envs)
+        print(f"started from {args.init_from}, global_step {global_step}")
 
     if not metrics_path.exists():
         with open(metrics_path, "w", newline="") as f:
@@ -280,7 +282,7 @@ def main():
                                      "eval_lap_rate", "eval_frames_per_lap"])
 
     vec_env = make_vec_env(args.num_envs, train_seeds, args.action_repeat, args.max_steps,
-                           rng_seed=1000 * start_update)
+                           rng_seed=1000 * start_update, goal_shaping=not args.no_goal_shaping)
     obs, infos = vec_env.reset()
     priv = np.asarray(infos["priv"], dtype=np.float32)
     ep_tracker = EpRewardTracker(args.num_envs)
@@ -324,6 +326,10 @@ def main():
         if improved:
             torch.save({"actor": actor.state_dict(), "update": update, "global_step": global_step,
                         "eval": {"laps": lap_rate, "reward": eval_mean, "frames": lap_frames}}, run_dir / "best.pt")
+        if args.snapshot_every and (update + 1) % args.snapshot_every == 0:
+            torch.save({"actor": actor.state_dict(), "update": update, "global_step": global_step}, run_dir / f"snap_u{update}.pt")
+        if args.stop_at and global_step >= args.stop_at:
+            break
 
     vec_env.close()
     print("done.")
