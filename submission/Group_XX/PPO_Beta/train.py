@@ -1,13 +1,4 @@
-"""Placeholder train.py for PPO_Beta. Currently the agent.py in this folder
-is the same hand-written pixel heuristic as Imitation_CNN (no learned
-parameters) -- a stand-in so there is always a complete, valid submission
-folder. Real content once agents/agent_B_ppo/train.py (PPO with a Beta
-policy, pixel CNN encoder, frame stack/skip) lands in the project root; the
-final checkpoint gets converted to a CPU-only inference module here.
-"""
+"""PPO with a Beta policy. The training code is agents/agent_B_ppo/ (ppo_train.py, env_wrapper.py, model.py); stages and settings are
+in run_ppo_v2.sh and run_ppo_v3.sh. weights.pt is ppo_v3, update 519 (47/50 laps on the selection seeds, CPU)."""
 if __name__ == "__main__":
-    raise SystemExit(
-        "PPO_Beta/agent.py is currently a static heuristic placeholder. See "
-        "agents/agent_B_ppo/train.py in the project root for the real PPO "
-        "training pipeline (in progress)."
-    )
+    raise SystemExit("Run agents/agent_B_ppo/run_ppo_v2.sh, then run_ppo_v3.sh from the project root.")

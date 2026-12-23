@@ -64,7 +64,8 @@ class _BetaActor(nn.Module):
         z = self.fc(self.trunk(x).flatten(1))
         alpha = self.softplus(self.alpha_head(z)) + 1.0
         beta = self.softplus(self.beta_head(z)) + 1.0
-        return (alpha - 1.0) / (alpha + beta - 2.0)  # Beta mode
+        # Beta mode; 1e-6: both softplus outputs can underflow to 0, and the mode would be 0/0 = nan (validate.py rejects that)
+        return ((alpha - 1.0 + 1e-6) / (alpha + beta - 2.0 + 2e-6)).clamp(0.0, 1.0)
 
 
 class Agent:

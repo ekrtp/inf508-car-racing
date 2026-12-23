@@ -81,7 +81,8 @@ class BetaActor(nn.Module):
         """Mode of Beta(alpha,beta) when alpha,beta>1: (alpha-1)/(alpha+beta-2).
         Used at inference (no sampling noise) for the submitted agent."""
         alpha, beta = self.dist_params(x)
-        return (alpha - 1.0) / (alpha + beta - 2.0)
+        # 1e-6: both softplus outputs can underflow to 0, and the mode would be 0/0 = nan (validate.py rejects that)
+        return ((alpha - 1.0 + 1e-6) / (alpha + beta - 2.0 + 2e-6)).clamp(0.0, 1.0)
 
 
 class PrivilegedCritic(nn.Module):

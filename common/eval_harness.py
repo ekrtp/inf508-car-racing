@@ -65,6 +65,8 @@ def run_episode(agent, env, seed: int, max_steps: int):
         t0 = time.perf_counter()
         action = np.asarray(agent.predict(obs), dtype=np.float32)
         predict_times.append(time.perf_counter() - t0)
+        if not env.action_space.contains(action):  # as strict as validate.py; Box2D accepts nan silently
+            raise ValueError(f"invalid action {action!r}, seed {seed}, frame {step}")
         obs, reward, terminated, truncated, info = env.step(action)
         total += float(reward)
         if terminated or truncated:

@@ -613,3 +613,13 @@ the submission template. Not a bug: the training env on the CPU gives exactly th
 GPU and CPU differ in the last float digits, actions differ by more than 1e-3 after 31 to 85 decisions, and the laps end differently.
 Consequences: (1) 20 seeds, one run each, cannot rank checkpoints; (2) the maximum over many noisy evaluations is biased upwards;
 (3) checkpoints are now chosen by common/snapshot_eval.py (CPU, 50 seeds). The final numbers must come from the untouched test seeds.
+
+## ppo_v3 update 519 wired into the submission; nan bug fixed (2026-12-23, 13:10)
+
+- The night's jobs stopped at 02:32 (update 564) when the Hermes gateway went down; they were its child processes. They are now started
+  detached with common/resume_after_recap.sh.
+- validate.py rejected the PPO agent: both softplus outputs can underflow to 0 and the Beta mode becomes 0/0 = nan. Seen in the first
+  frames only (2 frames on 2 of the 3 failed tracks of update 519, none in the 14 failed tracks of update 359), so it does not explain
+  the failures. Fixed in model.py and agent_template.py with a 1e-6 term; eval_harness.py now raises on invalid actions.
+- Update 519, CPU, 50 selection seeds: 47/50 laps at 656.9 frames before the fix, 46/50 at 658.3 after it. Reward 921.9 mean, 590.7 min.
+  Update 519 was picked from several evaluations on these seeds, so the number is slightly optimistic. Test seeds decide.

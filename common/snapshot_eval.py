@@ -55,6 +55,8 @@ def main() -> None:
     first = run / "best_copy.pt"
     shutil.copy(run / "best.pt", first)
     add_ppo(first)
+    for s in sorted(run.glob("snap_u*.pt")):  # snapshots left over from an interrupted session
+        add_ppo(s)
     bc = ROOT / "runs/agent_A_bc"
     models = [torch.load(bc / p, map_location="cpu")["model"] for p in ("bc_v2/ckpt.pt", "bc_v3/ckpt.pt", "bc_v4/best.pt")]
     queue.append(("ens", 0, build(tmp / "bc_ens234", ROOT / "agents/agent_A_imitation/agent_ensemble_template.py",
