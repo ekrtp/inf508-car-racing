@@ -37,7 +37,10 @@ def _size(layout: dict) -> int:
 def low_priority() -> None:
     if os.name == "nt":
         import ctypes
-        ctypes.windll.kernel32.SetPriorityClass(ctypes.windll.kernel32.GetCurrentProcess(), 0x4000)  # below normal
+        k = ctypes.windll.kernel32
+        k.GetCurrentProcess.restype, k.SetPriorityClass.argtypes = ctypes.c_void_p, [ctypes.c_void_p, ctypes.c_ulong]
+        if not k.SetPriorityClass(k.GetCurrentProcess(), 0x4000):  # below normal
+            print("could not lower the priority", flush=True)
 
 
 def _worker(conn, name: str, layout: dict, lo: int, hi: int, seeds, rng_seed: int, kw: dict) -> None:

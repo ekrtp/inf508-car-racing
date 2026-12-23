@@ -717,3 +717,9 @@ frames of random steering and gas): nobody can recover from those. t2 continues 
 704 -> 750 -> 745 frames after 3.7 M decisions, laps unchanged at 99-100/100. With gamma 0.997 the discount no longer pays for speed, and time had no price of its own.
 Next: price per frame 0.02 / 0.04 / 0.08 (one tile pays 0.1; at full speed a frame brings about 0.05), gamma 0.995, disturbance 0.3, each 6 M decisions from t1/best.pt.
 Expected: at least one below 680 frames with 98+/100 laps. The best (1% laps = 12 frames) goes on as t3 for 40 M decisions, then distillation d1 (runs/chain2.sh).
+
+### Baseline and sweep, first numbers (2026-12-23, 23:30)
+
+- v1 PPO_Beta on selection2: 186/200 laps, 635.4 frames, 13 of 14 failures with at least 98% of the tiles (results/round2/).
+- s0.02 (frame cost 0.02): 678 -> 661 -> 657 -> 658 frames at 99-100/100 laps within 25 minutes. The price per frame does what the discount did not.
+- low_priority() failed silently on 64-bit Windows (missing ctypes types); jobs ran at normal priority and slowed Hermes down. Fixed.
