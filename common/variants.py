@@ -39,7 +39,7 @@ def swap(s: str, old: str, new: str) -> str:
     return s.replace(old, new)
 
 
-def ppo(name: str, actors: list[dict]) -> None:
+def ppo(name: str, actors: list[dict], gas: float = 1.0) -> None:
     d = VAR / name
     d.mkdir(parents=True, exist_ok=True)
     s = (B / "agent_template.py").read_text(encoding="utf-8")
@@ -57,6 +57,9 @@ def ppo(name: str, actors: list[dict]) -> None:
 """)
         s = swap(s, "a = self.model.deterministic_action(x)[0].numpy()",
                  "a = torch.stack([m.deterministic_action(x)[0] for m in self.models]).mean(0).numpy()")
+    if gas < 1.0:
+        s = swap(s, "            self._cached_action = _to_env_action(a)\n", "            self._cached_action = _to_env_action(a)\n"
+                 f"            self._cached_action[1] *= 1.0 - {1 - gas:.2f} * abs(self._cached_action[0])\n")
     (d / "agent.py").write_text(s, encoding="utf-8")
     (d / "config.json").write_text(json.dumps({"action_repeat": 2}))
     torch.save(actors[0] if len(actors) == 1 else {"models": actors}, d / "weights.pt")
@@ -83,6 +86,8 @@ def build() -> None:
     for n in (3, 5, 8):
         ppo(f"ppo_avg_last{n}", [average(ups[-n:])])          # H1
     ppo("ppo_ens_last3", [actor(u) for u in ups[-3:]])          # H2
+    for s in (0.8, 0.6, 0.4):                                   # H5
+        ppo(f"ppo_u1039_gas{int(100 * s)}", [actor(1039)], gas=s)
     for s in (1.0, 0.8, 0.6, 0.4):                              # H4
         imitation(f"im_gas{int(100 * s)}", s)
     print("snapshots:", ups, "| variants:", sorted(p.name for p in VAR.iterdir()))

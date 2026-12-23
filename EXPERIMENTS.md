@@ -649,3 +649,20 @@ tracks. Selection rule as in GOREV.md. More variants on the selection tracks mea
 - 1139 updates, 7.0 M decisions, 11.3 h wall time over both stages. Table: results/agent_B_ppo_v3_snapshots_cpu50.csv.
 - Update 1039: 47/50 laps, 652.2 frames, lowest reward 873.9. It beats update 519 (46/50, 658.3) and replaces it. All three failures are 0.3-2.6% missed tiles.
 - Neighbours (999: 45, 1079: 43, 1119: 44, 1138: 43) show the noise between snapshots. Best of 18 measurements on the same 50 tracks, so 47/50 is optimistic.
+
+## Screening on train[1900:2000], 100 tracks each (2026-12-23, 20:15; results/screen/)
+
+| variant | laps | frames/lap |
+|---|---|---|
+| im_gas100 (submitted imitation agent) | 88 | 757.4 |
+| im_gas80 / im_gas60 / im_gas40 | 100 / 100 / 100 | 758.5 / 758.3 / 757.9 |
+| ppo_u1039 (submitted) | 93 | 621.1 |
+| ppo_u519 | 83 | 633.4 |
+| ppo_avg_999_1039_1079 / last3 / last5 / last8 | 92 / 93 / 93 / 90 | 619.9 / 622.9 / 623.5 / 618.1 |
+| ppo_ens_519_999_1039 / ens_last3 | 89 / 92 | 623.3 / 621.4 |
+
+- H4 confirmed: gas times (1 - c*|steer|) fixes all 12 failures and breaks none (exact McNemar p < 0.001), at no cost in speed, and for all three
+  values of c. The failures were spins from gas in corners. These tracks were never used for imitation data or expert tuning. im_gas40 goes to the selection tracks.
+- H1 and H2 rejected: no average beats update 1039. They are not measured on the selection tracks.
+- H5 (written before the run): the same gas rule in the PPO agent. Its failures are mostly skipped tiles; a little less gas in corners may keep the car
+  on the tiles, probably at a small cost in frames. Values 0.8, 0.6, 0.4, screened on the same 100 tracks.
