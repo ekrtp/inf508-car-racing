@@ -170,8 +170,8 @@ def main() -> None:
                 torch.save({"net": net.state_dict(), "update": up, "eval": ev}, run / "best.pt")
         if up % 10 == 0 or ev["n"]:
             e = eps[-300:]
-            row = [up, up * N * T, round(wall0 + time.time() - t0), round(np.mean([q[0] for q in e]), 3), round(np.mean([q[1] for q in e if q[0]] or [0])),
-                   round(np.mean([q[2] for q in e]), 3), round(ent.item(), 3), round(float(np.mean(kls)), 4), round(vl.item(), 3), ev["laps"], ev["n"],
+            row = [up, up * N * T, round(wall0 + time.time() - t0), round(float(np.mean([q[0] for q in e])), 3), round(float(np.mean([q[1] for q in e if q[0]] or [0]))),
+                   round(float(np.mean([q[2] for q in e])), 3), round(ent.item(), 3), round(float(np.mean(kls)), 4), round(vl.item(), 3), ev["laps"], ev["n"],
                    ev["frames"] and round(ev["frames"], 1)]
             with open(log, "a", newline="") as g:
                 csv.writer(g).writerow(row)

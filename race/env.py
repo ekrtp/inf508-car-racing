@@ -64,13 +64,13 @@ class RaceEnv:
     def step(self, x: np.ndarray):
         """x: policy output in [0, 1]^2, or a (3,) environment action. Returns reward, done, info."""
         env, act = self.env, np.asarray(x, dtype=np.float32) if len(x) == 3 else to_env_action(x)
-        if self.kick_at >= 0 and self.frames >= self.kick_at:  # a short disturbance: hold a random action
+        if self.kick_at >= 0 and self.frames >= self.kick_at:  # a short disturbance: the steering is off by a random amount
             if self.kick is None:
-                self.kick = (np.array([self.rng.uniform(-1, 1), self.rng.uniform(0, 1), 0.0], dtype=np.float32), self.frames + int(self.rng.integers(6, 16)))
+                self.kick = (float(self.rng.uniform(-0.7, 0.7)), self.frames + int(self.rng.integers(4, 11)))
             if self.frames < self.kick[1]:
-                act = self.kick[0]
+                act = np.array([np.clip(act[0] + self.kick[0], -1, 1), act[1], act[2]], dtype=np.float32)
             else:
-                self.kick_at, self.kick = (self.frames + int(self.rng.integers(100, 400)), None)
+                self.kick_at, self.kick = (self.frames + int(self.rng.integers(60, 300)), None)
         r, done, lap = 0.0, False, False
         for k in range(self.repeat):
             self.frames += 1

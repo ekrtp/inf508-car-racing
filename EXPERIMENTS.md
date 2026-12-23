@@ -706,3 +706,8 @@ v1 is frozen as git tag `v1-teslim`. New tracks: selection2 (200), test2 (100). 
 - R3 (PPO stage 3): continuing update 1039 with episodes that end at the first missed tile, a lower learning rate and averaged weights finishes at least 98% of the
   laps without getting slower. PPO_Beta takes nothing from the teacher.
 - Rendering: race/render.py, pixel-identical on 4,187 frames including grass and spins, 156 frames/s against 31-54 for gymnasium under the same load.
+
+### R1, first run t1 (2026-12-23, 22:17-22:40)
+
+100/100 train tracks after 5 minutes (742 frames), 700 frames after 17 minutes. In training 30% of the episodes failed, exactly the share with a disturbance (6-15
+frames of random steering and gas): nobody can recover from those. t2 continues from t1/best.pt with a milder one (steering off by up to 0.7 for 4-10 frames).
