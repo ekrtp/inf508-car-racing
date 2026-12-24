@@ -755,3 +755,17 @@ Then distillation d1 (8 h) by itself (runs/chain3.sh).
   Why: 13 of the 14 laps v1 loses on selection2 are lost by at most 2% missed tiles, and the old reward hardly punishes that.
   The two reward weights were tuned in the teacher sweep; weights, labels or data of the teacher are not used. The report has to say so.
   Must beat: v1 PPO_Beta on selection2, 186/200 laps at 635.4 frames. Goal: at least 196/200 below 635.4.
+
+### d1 result: the new Imitation_CNN replaces v1 (2026-12-24, 11:08)
+
+| checkpoint | train[1800:2000] | selection2 |
+|---|---|---|
+| snap_013 | 199/200, 616.3 | |
+| snap_014 | 200/200, 615.7 | 200/200, 620.3 (reward 938.0) |
+| snap_015 | 200/200, 615.8 | |
+| final | 200/200, 618.8 | |
+| v1 Imitation_CNN | | 200/200, 768.5 (reward 923.2) |
+
+- R2 confirmed: goal was 196/200 below 650 frames. The student is 9 frames slower than its teacher (611.6 on other train tracks). Only snap_014 saw selection2.
+- One network, so no gas rule is needed any more. It is also faster than v1 PPO_Beta (186/200, 635.4) on the same tracks.
+- p3 started at 11:08 as planned: 316 decisions/s, so about 13.6 M decisions in 12 h.
