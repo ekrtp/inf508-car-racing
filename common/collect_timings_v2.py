@@ -4,7 +4,6 @@ Only finished runs (EXIT line in runs/race/<run>.log) are listed. `used` marks t
 """
 import csv
 import json
-import shutil
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -23,7 +22,12 @@ def main() -> None:
             r = list(csv.DictReader(f))
         if not r:
             continue
-        shutil.copy(log, OUT / "curves" / f"{name}.csv")
+        key = next(iter(r[0]))  # after a restart from a checkpoint some updates appear twice: keep the later row
+        r = sorted({int(x[key]): x for x in r}.values(), key=lambda x: int(x[key]))
+        with open(OUT / "curves" / f"{name}.csv", "w", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, fieldnames=list(r[0]))
+            w.writeheader()
+            w.writerows(r)
         d = int(r[-1]["decisions"]) if "decisions" in r[-1] else int(r[-1]["frames"]) // 2
         t[name] = {"used": USED.get(name), "decisions": d, "wall_s": int(r[-1]["wall_s"])}
     (OUT / "timings.json").write_text(json.dumps(t, indent=2) + "\n")

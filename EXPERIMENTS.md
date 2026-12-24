@@ -769,3 +769,8 @@ Then distillation d1 (8 h) by itself (runs/chain3.sh).
 - R2 confirmed: goal was 196/200 below 650 frames. The student is 9 frames slower than its teacher (611.6 on other train tracks). Only snap_014 saw selection2.
 - One network, so no gas rule is needed any more. It is also faster than v1 PPO_Beta (186/200, 635.4) on the same tracks.
 - p3 started at 11:08 as planned: 316 decisions/s, so about 13.6 M decisions in 12 h.
+
+### p3 interrupted by a reboot and resumed (2026-12-24, 13:23)
+
+The computer was restarted by hand at 13:14. p3 stopped at update 274 and went on at 13:23 from its checkpoint of update 270 (7,442 s of 43,200 s) with the same settings.
+Networks, optimizers, averaged weights and used time were restored; the environments started new episodes. Updates 271-274 were trained again.
