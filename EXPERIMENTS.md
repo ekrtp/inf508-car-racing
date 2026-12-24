@@ -743,3 +743,15 @@ Sweep so far: s0.02 ends at 652.5 frames (100/100), s0.04 is at 645.2 after a fi
 0.08 was stopped after 0.4 M decisions. The two settings price a lost lap differently: with miss penalty 10, 1% laps are worth 12 frames at cost 0.02, but only 4-5 frames at
 cost 0.04. t3: cost 0.04 with miss penalty 35 (again about 12 frames per 1%), from s0.04/best.pt, 30 M decisions. Expected: at least 99/100 laps below 630 frames.
 Then distillation d1 (8 h) by itself (runs/chain3.sh).
+
+### t3 finished, d1 running, p3 planned (2026-12-24, 08:30; written before p3 starts)
+
+- t3 (02:50): 30 M decisions, 100/100 train tracks at 611.6 frames. Better than expected (99/100 below 630).
+- d1 (02:50, 8 h, ends about 10:50): after 5.5 h 98-100% laps at 611-619 frames in training episodes without disturbances. Not a selection result yet.
+- When d1 ends, runs/chain4.sh screens it (race/screen.py): final.pt and the last 3 snapshots as submitted agents on train[1800:2000], the best one
+  (1% laps = 12 frames) once on selection2. Then p3 starts.
+- p3 (R3), PPO from pixels, from ppo_v3 update 1039: 12 h, 24 environments, 384 steps, lr 1.5e-4 falling to 1.5e-5, clip 0.15, KL stop 0.015, no entropy bonus,
+  gamma 0.995, averaged actor weights. The episode ends at the first missed tile; frame cost 0.04, miss penalty 35, lap bonus 5.
+  Why: 13 of the 14 laps v1 loses on selection2 are lost by at most 2% missed tiles, and the old reward hardly punishes that.
+  The two reward weights were tuned in the teacher sweep; weights, labels or data of the teacher are not used. The report has to say so.
+  Must beat: v1 PPO_Beta on selection2, 186/200 laps at 635.4 frames. Goal: at least 196/200 below 635.4.
