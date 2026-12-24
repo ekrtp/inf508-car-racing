@@ -7,12 +7,13 @@
 Stages
     teacher1   PPO on simulator state without images: the car learns to finish laps
     teacher2   continues with a price per frame: the car learns to be fast
+    teacher3   continues with a higher penalty for a missed tile, long run
     distill    on-line DAgger: the CNN drives and sees pixels only, the teacher labels every state it reaches
     package    the averaged CNN weights as weights_retrained.pt (weights.pt is not overwritten)
 
 The teacher reads the simulator, but only quantities that the image shows as well: the road up to 11 tiles ahead and the values of the indicator bar.
 It is not part of the submitted agent. All training uses the `train` tracks in training/common/seeds.json. A new run does not reproduce the
-submitted weights bit by bit.
+submitted weights bit by bit. One known difference: teacher1 originally ran with stronger random disturbances (random steering and gas for 6-15 frames).
 """
 import argparse
 import os
@@ -23,7 +24,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 CODE = HERE / "training"
-STAGES = ["teacher1", "teacher2", "distill", "package"]
+STAGES = ["teacher1", "teacher2", "teacher3", "distill", "package"]
 
 
 def main() -> None:
@@ -44,12 +45,15 @@ def main() -> None:
     for stage in STAGES[STAGES.index(a.first):]:
         print(f"\n===== {stage} =====", flush=True)
         if stage == "teacher1":
-            run("race.teacher", "--run", tag + "t1", "--total", 4e3 if s else 4.4e6, *size)
+            run("race.teacher", "--run", tag + "t1", "--total", 4e3 if s else 40e6, "--stop-at", 0 if s else 4.4e6, *size)
         elif stage == "teacher2":
-            run("race.teacher", "--run", tag + "t2", "--init", f"runs/race/{tag}t1/best.pt", "--total", 4e3 if s else @T2@, "--frame-cost", @COST@, *size)
+            run("race.teacher", "--run", tag + "t2", "--init", f"runs/race/{tag}t1/best.pt", "--total", 4e3 if s else 6e6, "--frame-cost", 0.04, *size)
+        elif stage == "teacher3":
+            run("race.teacher", "--run", tag + "t3", "--init", f"runs/race/{tag}t2/best.pt", "--total", 4e3 if s else 30e6, "--frame-cost", 0.04,
+                "--miss", 35, *size)
         elif stage == "distill":
             small = ("--per-worker", 2, "--buffer", 4000, "--beta-steps", 50) if s else ()
-            run("race.distill", "--run", tag + "d1", "--teacher", f"runs/race/{tag}t2/best.pt", "--hours", 0.02 if s else @DH@, "--workers", a.workers, *small)
+            run("race.distill", "--run", tag + "d1", "--teacher", f"runs/race/{tag}t3/best.pt", "--hours", 0.02 if s else @DH@, "--workers", a.workers, *small)
         else:
             shutil.copy(CODE / f"runs/race/{tag}d1/final.pt", HERE / f"{tag}weights_retrained.pt")
             print(f"wrote {tag}weights_retrained.pt")

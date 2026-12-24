@@ -1,0 +1,2 @@
+# Imitation_CNN: additional packages for train.py, on top of the course environment (gymnasium[box2d]==1.2.2, pygame==2.6.1).
+# For GPU training install torch 2.6.0 with CUDA: pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cu124

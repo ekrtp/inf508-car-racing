@@ -1,0 +1,5 @@
+# Imitation_CNN: packages needed by agent.py. Python 3.11 or 3.12.
+# The CPU build of torch is enough; the extra index avoids the large CUDA build on Linux.
+--extra-index-url https://download.pytorch.org/whl/cpu
+numpy
+torch==2.6.0

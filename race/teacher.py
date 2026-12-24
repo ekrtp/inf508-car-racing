@@ -65,6 +65,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--run", required=True)
     ap.add_argument("--total", type=float, default=60e6, help="decisions")
+    ap.add_argument("--stop-at", type=float, default=0, help="end after this many decisions; the learning rate stays planned over --total")
     ap.add_argument("--workers", type=int, default=3)
     ap.add_argument("--per-worker", type=int, default=16)
     ap.add_argument("--steps", type=int, default=256)
@@ -110,6 +111,7 @@ def main() -> None:
               grass_cost=a.grass_cost, disturb=a.disturb)
     N, T = vec.n, a.steps
     total = int(a.total) // (N * T)
+    end = min(total, int(a.stop_at) // (N * T)) if a.stop_at else total
     log = run / "log.csv"
     if not log.exists():
         log.write_text("update,decisions,wall_s,ep_laps,ep_frames,ep_tiles,entropy,kl,value_loss,eval_laps,eval_n,eval_frames\n")
@@ -117,7 +119,7 @@ def main() -> None:
     t0, eps = time.time(), []
     F, X = torch.zeros(T, N, N_FEAT, device=dev), torch.zeros(T, N, 2, device=dev)
     LP, V, R, D = (torch.zeros(T, N, device=dev) for _ in range(4))
-    while up < total:
+    while up < end:
         lr = a.lr * max(0.05, 1 - up / total)
         for g in opt.param_groups:
             g["lr"] = lr
@@ -160,7 +162,7 @@ def main() -> None:
                 break
         up += 1
         ev = {"laps": "", "n": "", "frames": ""}
-        if up % a.eval_every == 0 or up == total:
+        if up % a.eval_every == 0 or up == end:
             cpu = Teacher()
             cpu.load_state_dict({k: v.cpu() for k, v in net.state_dict().items()})
             ev = evaluate(cpu, seeds("train")[-100:], a.repeat)
