@@ -1,0 +1,32 @@
+{
+  "s0.02": {
+    "used": null,
+    "decisions": 5996544,
+    "wall_s": 1860
+  },
+  "s0.04": {
+    "used": "teacher, stage 2",
+    "decisions": 5996544,
+    "wall_s": 2339
+  },
+  "s0.08": {
+    "used": null,
+    "decisions": 491520,
+    "wall_s": 282
+  },
+  "t1": {
+    "used": "teacher, stage 1",
+    "decisions": 4423680,
+    "wall_s": 1254
+  },
+  "t2": {
+    "used": null,
+    "decisions": 4915200,
+    "wall_s": 1350
+  },
+  "t3": {
+    "used": "teacher, stage 3",
+    "decisions": 29995008,
+    "wall_s": 9121
+  }
+}
