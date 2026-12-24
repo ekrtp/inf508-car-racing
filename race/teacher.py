@@ -166,7 +166,7 @@ def main() -> None:
             cpu = Teacher()
             cpu.load_state_dict({k: v.cpu() for k, v in net.state_dict().items()})
             ev = evaluate(cpu, seeds("train")[-100:], a.repeat)
-            score = 100 * ev["laps"] / ev["n"] - ev["frames"] / 12  # 1 % more laps is worth 12 frames
+            score = 100 * ev["laps"] / ev["n"] - (ev["frames"] if ev["laps"] else 1000) / 12  # 1 % more laps is worth 12 frames
             if score > best:
                 best = score
                 torch.save({"net": net.state_dict(), "update": up, "eval": ev}, run / "best.pt")

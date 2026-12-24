@@ -4,6 +4,11 @@
     "decisions": 11456160,
     "wall_s": 28689
   },
+  "p3": {
+    "used": "PPO, stage 3",
+    "decisions": 14856192,
+    "wall_s": 43200
+  },
   "s0.02": {
     "used": null,
     "decisions": 5996544,

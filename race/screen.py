@@ -18,7 +18,8 @@ import torch
 from race.eval import ROOT, run, show
 
 OUT = ROOT / "results/round2"
-TEMPLATE = {"imitation": "agents/agent_A_imitation/agent_v2_template.py", "ppo": "agents/agent_B_ppo/agent_template.py"}
+TEMPLATE = {"imitation": "agents/agent_A_imitation/agent_v2_template.py", "ppo": "agents/agent_B_ppo/agent_template.py",
+            "ppo2": "agents/agent_B_ppo/agent_v2_template.py"}
 
 
 def build(ckpt: Path, kind: str) -> Path:
@@ -28,6 +29,8 @@ def build(ckpt: Path, kind: str) -> Path:
     c = torch.load(ckpt, map_location="cpu")
     if kind == "imitation":
         torch.save({"net": {k: v for k, v in c["net"].items() if not k.startswith("aux.")}, "width": c.get("width", 1)}, d / "weights.pt")
+    elif kind == "ppo2":
+        torch.save({"net": {k: v for k, v in c["net"].items() if not k.startswith("aux.")}}, d / "weights.pt")
     else:
         torch.save(c["actor"], d / "weights.pt")
         (d / "config.json").write_text(json.dumps({"action_repeat": 2}))

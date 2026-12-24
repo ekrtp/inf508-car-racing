@@ -774,3 +774,26 @@ Then distillation d1 (8 h) by itself (runs/chain3.sh).
 
 The computer was restarted by hand at 13:14. p3 stopped at update 274 and went on at 13:23 from its checkpoint of update 270 (7,442 s of 43,200 s) with the same settings.
 Networks, optimizers, averaged weights and used time were restored; the environments started new episodes. Updates 271-274 were trained again.
+
+### p3 result: R3 not confirmed, small gain only (2026-12-24, 23:41)
+
+| checkpoint | train[1800:2000] | selection2 |
+|---|---|---|
+| snap_01400 / 01500 / 01600 | 193 / 197 / 194 of 200, 633.7 / 637.5 / 636.0 | |
+| final | 197/200, 635.6 | 191/200, 637.6 (reward 930.2) |
+| v1 PPO_Beta | | 186/200, 635.4 (reward 933.4) |
+
+- The goal (196/200 below 635.4) is missed. By rule (b) of GOREV-2.md (more laps on the same tracks) p3 replaces v1, but 5 laps of 200 are within the noise.
+- 14.9 M decisions changed little: the share of finished training laps stayed at 93-98% from the first hour on, while the laps got slower (633 -> 650 frames).
+  The higher penalty made the car careful, not better. Of the 9 failures 5 are skipped tiles, 4 are real losses of the road.
+
+### R4: PPO from pixels from scratch with an auxiliary loss, run p4 (written 2026-12-24, 23:50, before the run)
+
+- Why: with simulator state, PPO reached 99% laps at 625 frames in 12 M decisions; from pixels it stands still after 21 M. The reward is the same, so the bottleneck
+  should be what the actor extracts from the image. The on-line student learned the same features from pixels within an hour.
+- Change (race/pixel_ppo2.py): the actor's features also have to predict the simulator state that the critic sees anyway; hidden layer 512 instead of 256; 48 environments;
+  disturbances in half of them. Phase 1 without a price per frame until 90% of the laps are finished, then 0.04 per frame and 35 per missed tile.
+  No weights, labels or data of the teacher. The simulator state is used in training only and has to be named in the report.
+- Budget: 30 h, about 35 M decisions, until about Sat 06:30. It is measured like p3 (screen on train[1800:2000], one candidate on selection2).
+- Must beat p3: 191/200 at 637.6. Goal as before: 196/200 below 635.4. If it fails, p3 stays. If fewer than 90% of the laps are finished on Friday morning, it has failed.
+- selection2 is then used for a third agent; the final numbers come from test2.

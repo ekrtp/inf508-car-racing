@@ -12,3 +12,4 @@ runs/**/*.onnx
 
 submission/*.zip
 submission/v1/
+submission/candidate/
