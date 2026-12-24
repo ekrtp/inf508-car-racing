@@ -1,0 +1,11 @@
+{
+  "imitation": {
+    "run": "d1",
+    "checkpoint": "runs/race/d1/snap_014.pt",
+    "step": 432302,
+    "wall_s": 25207
+  },
+  "ppo": {
+    "run": "p3"
+  }
+}

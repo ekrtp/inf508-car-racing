@@ -1,0 +1,94 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[margin=1.7cm,top=1.4cm,bottom=1.4cm]{geometry}
+\usepackage{graphicx,booktabs,microtype,titlesec,caption,times}
+\usepackage[hidelinks,pdftitle={Imitation Learning and PPO for CarRacing-v3}]{hyperref}
+\titlespacing*{\section}{0pt}{5pt plus 1pt}{2pt}
+\titleformat{\section}{\normalfont\bfseries}{\thesection.}{0.4em}{}
+\captionsetup{font=small,skip=3pt}
+\setlength{\parskip}{2pt}\setlength{\parindent}{0pt}
+\setlength{\textfloatsep}{6pt}\setlength{\floatsep}{6pt}\setlength{\intextsep}{6pt}
+\pagestyle{empty}
+\input{generated/numbers_v2.tex}
+\begin{document}
+\begin{center}
+{\large\bfseries Imitation Learning and PPO for CarRacing-v3}\\[2pt]
+Group winnersHaveMoreTokens: Emirhan Karatepe, [Member 2], [Member 3]\\
+INF 508, Galatasaray University, December 2026
+\end{center}
+
+\section{Task and protocol}
+Both agents drive Gymnasium CarRacing-v3 (1.2.2, continuous actions) and see only the $96\times96$ RGB image. They convert it to grayscale, stack four
+images, decide on every second frame and hold the action in between. An episode ends after 1000 frames. A lap counts only if the car touches every road tile.
+
+We worked in two rounds. The first pair of agents was measured on 100 test tracks. We then trained further and drew \emph{new} tracks: 200 for selection
+and 100 for the final test, disjoint from each other, from the 2000 train tracks and from all earlier tracks. The first test tracks were not used to choose
+anything in round 2. After the final agents were frozen, each drove the new test tracks once, in the unmodified environment, on one CPU thread.
+
+\section{Algorithms}
+\textbf{Imitation\_CNN (policy distillation with on-line DAgger).} The teacher is a small network that reads simulator state instead of images: the car's motion,
+the road up to 11 tiles ahead and the values of the indicator bar. It was trained with PPO without rendering, in three stages: finish laps;
+a price of 0.04 per frame, so that it becomes fast; and a higher penalty (35 instead of 10) for a missed tile. It finished \TeacherLaps{} of \TeacherN{} train tracks in \TeacherFrames{} frames on average.
+A CNN (three convolutions, one hidden layer of 512 units) then learned from it: the CNN drives, the teacher labels every image that the CNN reaches, and the CNN
+is trained on a replay buffer at the same time. In half of the environments the steering is disturbed now and then, so that the data contain recoveries. The submitted
+weights are a running average.
+
+\textbf{PPO\_Beta (reinforcement learning from pixels).} The actor is a CNN that outputs Beta distributions for steering and for one pedal axis; the agent
+acts with the mode. Stage 1 (\PpoOneSteps\,M decisions) uses the environment's reward and a penalty when the car is stuck. Stage 2 adds $-10$ per skipped tile and $+50$ per lap. This agent still
+lost \OldLost{} of \SelOldPpoN{} selection laps, \OldLostNear{} of them with at least 98\,\% of the tiles. In stage 3 an episode therefore ends at the first skipped tile, with a penalty of 35 and
+the same price of 0.04 per frame, and the submitted actor is a running average.
+
+\textbf{Use of simulator state.} The teacher and the critic of PPO read the simulator during training. Neither is part of a submitted agent. The teacher is an upper reference,
+not a competitor. PPO\_Beta uses no weights, labels or data of the teacher; only the two reward weights of stage 3 were taken over from the teacher's
+tuning runs. All rewards in the tables are the environment's own.
+
+\section{Training cost}
+\begin{table}[h]\centering\small
+\caption{Training budget of the submitted agents (wall time). Hardware: AMD Ryzen 5 3500 (6 cores), 40\,GB RAM, NVIDIA GTX 1660 SUPER (6\,GB), Windows 11,
+shared with other jobs, so times are upper estimates.}
+\begin{tabular}{@{}lll@{}}\toprule
+ & Imitation\_CNN & PPO\_Beta \\ \midrule
+Data collection & none in advance (collected while training) & none in advance (collected while training) \\
+Teacher & \TeacherTime, \TeacherSteps\,M decisions without images & -- \\
+Training from images & \DistTime, \DistImages\,M labeled images & \PpoAllTime, \PpoAllSteps\,M decisions \\
+Submitted weights & after \DistPick{} of distillation & stages 1--2: \PpoTwoTime; stage 3: \PpoThreeTime \\ \bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h]\centering
+\includegraphics[width=\textwidth]{generated/curves_v2.pdf}
+\caption{Learning curves. (a) Lap time of the teacher on 100 train tracks. (b) Imitation loss on the replay buffer. (c) Training
+episodes of PPO. The reward of stages 1 and 2 includes the extra terms; in stage 3 the episode ends at the first skipped tile, so the share of finished laps is shown.}
+\end{figure}
+
+\section{Results}
+\begin{table}[h]\centering\small
+\caption{Results. Reward is the environment's cumulative reward. Tiles is the mean share of road tiles visited. Frames per lap counts finished laps
+only (50 frames = 1\,s). Inference time is the mean time of one \texttt{predict} call.}
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}llccccccc@{}}\toprule
+Tracks & Agent & Finished laps & 95\,\% CI (\%) & Tiles (\%) & Reward (mean $\pm$ SD) & Median & Frames/lap & Inference (ms) \\ \midrule
+100 new test & Imitation\_CNN & \NewImLaps/\NewImN & \NewImCi & \NewImTiles & \NewImReward{} $\pm$ \NewImStd & \NewImMedian & \NewImFrames & \NewImMs \\
+ & PPO\_Beta & \NewPpoLaps/\NewPpoN & \NewPpoCi & \NewPpoTiles & \NewPpoReward{} $\pm$ \NewPpoStd & \NewPpoMedian & \NewPpoFrames & \NewPpoMs \\ \midrule
+200 selection & Imitation\_CNN & \SelImLaps/\SelImN & \SelImCi & \SelImTiles & \SelImReward{} $\pm$ \SelImStd & \SelImMedian & \SelImFrames & -- \\
+ & PPO\_Beta & \SelPpoLaps/\SelPpoN & \SelPpoCi & \SelPpoTiles & \SelPpoReward{} $\pm$ \SelPpoStd & \SelPpoMedian & \SelPpoFrames & -- \\ \midrule
+\multicolumn{9}{@{}l}{\emph{Round 1 agents (not submitted)}} \\
+200 selection & Imitation & \SelOldImLaps/\SelOldImN & \SelOldImCi & \SelOldImTiles & \SelOldImReward{} $\pm$ \SelOldImStd & \SelOldImMedian & \SelOldImFrames & -- \\
+ & PPO & \SelOldPpoLaps/\SelOldPpoN & \SelOldPpoCi & \SelOldPpoTiles & \SelOldPpoReward{} $\pm$ \SelOldPpoStd & \SelOldPpoMedian & \SelOldPpoFrames & -- \\
+100 first test & Imitation & \OldImLaps/\OldImN & \OldImCi & \OldImTiles & \OldImReward{} $\pm$ \OldImStd & \OldImMedian & \OldImFrames & \OldImMs \\
+ & PPO & \OldPpoLaps/\OldPpoN & \OldPpoCi & \OldPpoTiles & \OldPpoReward{} $\pm$ \OldPpoStd & \OldPpoMedian & \OldPpoFrames & \OldPpoMs \\ \bottomrule
+\end{tabular}
+\end{table}
+
+%RESULTS-TEXT
+TBD after the final test run: laps, paired comparison, lap time.
+
+\section{Comparison}
+%COMPARISON-TEXT
+TBD after the final test run: driving, data and time, learning curves, inference.
+
+\textbf{Limits.} We trained each final agent once, so the results do not show how much they vary between training runs. Small numerical differences between computers can
+change single laps.
+
+\end{document}

@@ -3,3 +3,5 @@ generated/*
 !generated/*.pdf
 generated/report.pdf
 !generated/curves.png
+!generated/numbers_v2.tex
+generated/report_v2.pdf

@@ -60,7 +60,7 @@ def table(prefix: str, p: Path) -> list[dict] | None:
     macros.update({prefix + f: v for f, v in zip(FIELDS, (
         str(k), str(n), f"{lo:.0f}--{hi:.0f}", f"{100 * np.mean([float(x['tile_frac']) for x in r]):.1f}", f"{w.mean():.1f}", f"{w.std():.1f}",
         f"{np.median(w):.1f}", f"{w.min():.1f}", f"{np.mean([int(x['frames']) for x in r if lap(x)]):.0f}",
-        f"{np.mean([float(x['predict_ms_mean']) for x in r]):.2f}", f"{np.mean([float(x['predict_ms_p95']) for x in r]):.2f}"))})
+        f"{np.mean([float(x.get('predict_ms_mean', 'nan')) for x in r]):.2f}", f"{np.mean([float(x.get('predict_ms_p95', 'nan')) for x in r]):.2f}"))})
     return r
 
 
