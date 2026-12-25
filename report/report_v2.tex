@@ -84,13 +84,25 @@ Tracks & Agent & Finished laps & 95\,\% CI (\%) & Tiles (\%) & Reward (mean $\pm
 \end{table}
 
 %RESULTS-TEXT
-TBD after the final test run: laps, paired comparison, lap time.
+On the new test tracks the imitation agent finished \NewImLaps{} of \NewImN{} laps and PPO \NewPpoLaps{} of \NewPpoN. The imitation agent finished \NewOnlyIm{} tracks that PPO did not;
+the reverse happened on \NewOnlyPpo{} tracks (exact McNemar test, $\NewP$). On the \NewBoth{} tracks that both finished, \GapText. \FailText{}
+Round 2 changed both agents. On the same 200 selection tracks the imitation agent now needs \SelImFrames{} instead of \SelOldImFrames{} frames per lap and finishes \SelImLaps{}
+laps (before: \SelOldImLaps). PPO finishes \SelPpoLaps{} instead of \SelOldPpoLaps{} laps and needs \SelPpoFrames{} instead of \SelOldPpoFrames{} frames.
 
 \section{Comparison}
 %COMPARISON-TEXT
-TBD after the final test run: driving, data and time, learning curves, inference.
+\textbf{Driving.} \DriveText{}
 
-\textbf{Limits.} We trained each final agent once, so the results do not show how much they vary between training runs. Small numerical differences between computers can
-change single laps.
+\textbf{Data and time.} Neither agent needs recorded data; both collect their own while training. The imitation agent took \ImTotal{} in total, \TeacherTime{} of it for the teacher, which learns
+quickly because it needs no images. PPO from pixels took \PpoAllTime. Both ways need the simulator state during training: the teacher as its input, PPO for the critic and the
+auxiliary loss.
+
+\textbf{Learning curves.} The imitation loss falls steeply over the first two million images and slowly afterwards. PPO finished 90\,\% of its training laps after
+\PpoSwitchSteps\,M decisions (\PpoSwitchTime). In phase 2 the lap time in training then fell from \PpoSwitchFrames{} to \PpoEndFrames{} frames.
+
+\textbf{Inference.} Both agents run one small network on every second frame on one CPU thread, well within the 20\,ms of a frame.
+
+\textbf{Limits.} We trained each final agent once, so the results do not show how much they vary between training runs. The selection tracks were used to compare several versions of
+PPO, so its numbers there are slightly optimistic; the new test tracks are the fairer measure. Small numerical differences between computers can change single laps.
 
 \end{document}
