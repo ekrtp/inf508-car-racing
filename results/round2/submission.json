@@ -6,6 +6,9 @@
     "wall_s": 25207
   },
   "ppo": {
+    "run": "p4"
+  },
+  "ppo_fallback": {
     "run": "p3",
     "checkpoint": "runs/race/p3/final.pt",
     "update": 1612

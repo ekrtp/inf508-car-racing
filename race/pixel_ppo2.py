@@ -2,8 +2,7 @@
 
     python -m race.pixel_ppo2 --run p4 --hours 30
 
-What is different from stages 1-3 of the first version (agents/agent_B_ppo, race/pixel_ppo.py): more environments, a wider actor, and an auxiliary loss: the
-actor's features must predict the simulator state that the critic sees (training only; the submitted actor sees pixels only). Phase 1 pays for tiles and laps
+What is different from our first PPO agent: more environments, a wider actor, and an auxiliary loss: the actor's features must predict the simulator state that the critic sees (training only; the submitted actor sees pixels only). Phase 1 pays for tiles and laps
 only. When 90 % of the undisturbed laps are finished, phase 2 adds a price per frame and a higher penalty for a missed tile.
 Resumes from runs/race/<run>/ckpt.pt.
 """
@@ -19,10 +18,14 @@ import torch.nn as nn
 from torch.distributions import Beta
 
 from race.env import N_FEAT
-from race.pixel_ppo import critic
 from race.student import STACK, Ema, Frames
 from race.teacher import ROOT, seeds
 from race.vec import Vec, low_priority
+
+
+def critic() -> nn.Module:
+    """Sees simulator state only. Training only, not part of the submitted agent."""
+    return nn.Sequential(nn.Linear(N_FEAT, 256), nn.Tanh(), nn.Linear(256, 256), nn.Tanh(), nn.Linear(256, 1))
 
 
 class PixelActor(nn.Module):

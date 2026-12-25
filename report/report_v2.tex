@@ -34,13 +34,15 @@ A CNN (three convolutions, one hidden layer of 512 units) then learned from it: 
 is trained on a replay buffer at the same time. In half of the environments the steering is disturbed now and then, so that the data contain recoveries. The submitted
 weights are a running average.
 
-\textbf{PPO\_Beta (reinforcement learning from pixels).} The actor is a CNN that outputs Beta distributions for steering and for one pedal axis; the agent
-acts with the mode. Stage 1 (\PpoOneSteps\,M decisions) uses the environment's reward and a penalty when the car is stuck. Stage 2 adds $-10$ per skipped tile and $+50$ per lap. This agent still
-lost \OldLost{} of \SelOldPpoN{} selection laps, \OldLostNear{} of them with at least 98\,\% of the tiles. In stage 3 an episode therefore ends at the first skipped tile, with a penalty of 35 and
-the same price of 0.04 per frame, and the submitted actor is a running average.
+\textbf{PPO\_Beta (reinforcement learning from pixels).} The actor is a CNN of the same size that outputs Beta distributions for steering and for one pedal axis; the
+agent acts with the mode. It was trained from scratch with PPO in 48 parallel environments. An episode ends at the first skipped tile. Phase 1 pays for tiles and finished laps
+only. When 90\,\% of the laps are finished, phase 2 adds the same price of 0.04 per frame and a penalty of 35 for a skipped tile. An auxiliary loss makes the actor's
+hidden features predict the simulator state that the critic sees. Our first PPO agent had no such loss, fewer environments and a smaller hidden layer. It lost \OldLost{} of
+\SelOldPpoN{} selection laps, \OldLostNear{} of them with at least 98\,\% of the tiles, and 12\,h more training with the new reward changed little (\SelThreeLaps{} of \SelThreeN{} laps).
+We changed several things at once, so we cannot say how much the auxiliary loss alone contributes.
 
-\textbf{Use of simulator state.} The teacher and the critic of PPO read the simulator during training. Neither is part of a submitted agent. The teacher is an upper reference,
-not a competitor. PPO\_Beta uses no weights, labels or data of the teacher; only the two reward weights of stage 3 were taken over from the teacher's
+\textbf{Use of simulator state.} The teacher, the critic of PPO and the auxiliary loss read the simulator during training. None of them is part of a submitted agent. The teacher is an upper reference,
+not a competitor. PPO\_Beta uses no weights, labels or data of the teacher; only the two reward weights of phase 2 were taken over from the teacher's
 tuning runs. All rewards in the tables are the environment's own.
 
 \section{Training cost}
@@ -52,14 +54,14 @@ shared with other jobs, so times are upper estimates.}
 Data collection & none in advance (collected while training) & none in advance (collected while training) \\
 Teacher & \TeacherTime, \TeacherSteps\,M decisions without images & -- \\
 Training from images & \DistTime, \DistImages\,M labeled images & \PpoAllTime, \PpoAllSteps\,M decisions \\
-Submitted weights & after \DistPick{} of distillation & stages 1--2: \PpoTwoTime; stage 3: \PpoThreeTime \\ \bottomrule
+Submitted weights & after \DistPick{} of distillation & after \PpoPick{} of training \\ \bottomrule
 \end{tabular}
 \end{table}
 
 \begin{figure}[h]\centering
 \includegraphics[width=\textwidth]{generated/curves_v2.pdf}
 \caption{Learning curves. (a) Lap time of the teacher on 100 train tracks. (b) Imitation loss on the replay buffer. (c) Training
-episodes of PPO. The reward of stages 1 and 2 includes the extra terms; in stage 3 the episode ends at the first skipped tile, so the share of finished laps is shown.}
+episodes of PPO without disturbances (means of the last 300); the dashed line marks the start of phase 2.}
 \end{figure}
 
 \section{Results}

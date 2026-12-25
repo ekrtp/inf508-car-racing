@@ -8,7 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 RACE, OUT = ROOT / "runs/race", ROOT / "results/round2"
-USED = {"t1": "teacher, stage 1", "s0.04": "teacher, stage 2", "t3": "teacher, stage 3", "d1": "distillation", "p3": "PPO, stage 3"}
+USED = {"t1": "teacher, stage 1", "s0.04": "teacher, stage 2", "t3": "teacher, stage 3", "d1": "distillation", "p4": "PPO from pixels"}
 
 
 def main() -> None:

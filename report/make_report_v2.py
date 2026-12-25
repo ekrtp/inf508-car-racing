@@ -21,7 +21,7 @@ def curve(name: str) -> list[dict]:
     return rows(p) if p.exists() else []
 
 
-def figure(stage3: list[dict]) -> None:
+def figure(ppo: list[dict]) -> None:
     f, ax = plt.subplots(1, 3, figsize=(7.1, 1.7))
     off = 0.0
     for name, col, lab in (("t1", "#9ecae1", "stage 1"), ("s0.04", "#4292c6", "stage 2"), ("t3", BLUE, "stage 3")):
@@ -33,16 +33,17 @@ def figure(stage3: list[dict]) -> None:
     r = [q for q in curve("d1") if q["clean_laps"]]
     ax[1].plot([int(q["frames"]) / 2e6 for q in r], [float(q["loss"]) for q in r], color=RED, lw=1)
     ax[1].set(xlabel="labeled images (million)", ylabel="imitation loss", title="(b) Imitation_CNN: distillation", ylim=(0, None))
-    for name, col, lab in (("ppo_v2", "#c7e9c0", "stage 1"), ("ppo_v3", LIGHT, "stage 2")):
-        r = rows(RES / f"training_curves/{name}.csv")
-        ax[2].plot([int(q["global_step"]) / 1e6 for q in r], [float(q["mean_train_ep_reward"]) / 10 for q in r], color=col, lw=0.7, label=lab + ": reward / 10")
-    if stage3:
-        x0 = macros["PpoTwoSteps"]
-        r = [q for q in stage3 if int(q["episodes"]) >= 100]
-        ax[2].plot([float(x0) + int(q["decisions"]) / 1e6 for q in r], [100 * float(q["laps"]) for q in r], color=GREEN, lw=0.8, label="stage 3: laps (%)")
-    ax[2].set(xlabel="decisions (million)", title="(c) PPO_Beta: training episodes", ylim=(0, 105))
-    for a, loc in ((ax[0], "upper right"), (ax[2], "lower right")):
-        a.legend(frameon=False, fontsize=6, loc=loc)
+    if ppo:
+        x = [int(q["decisions"]) / 1e6 for q in ppo]
+        ax[2].plot(x, [100 * float(q["laps"]) for q in ppo], color=GREEN, lw=0.8)
+        ax[2].axvline(next(int(q["decisions"]) for q in ppo if q["phase"] == "2") / 1e6, color="0.5", lw=0.7, ls="--")
+        b = ax[2].twinx()
+        r = [q for q in ppo if float(q["laps"]) > 0.2]
+        b.plot([int(q["decisions"]) / 1e6 for q in r], [float(q["frames"]) for q in r], color=LIGHT, lw=0.8)
+        b.set_ylabel("frames per lap (light)")
+        b.spines["right"].set_visible(True)
+    ax[2].set(xlabel="decisions (million)", ylabel="finished laps in % (dark)", title="(c) PPO_Beta: training episodes", ylim=(0, 102))
+    ax[0].legend(frameon=False, fontsize=6, loc="upper right")
     f.tight_layout(pad=0.4, w_pad=1.2)
     f.savefig(GEN / "curves_v2.pdf")
 
@@ -66,19 +67,14 @@ def main() -> None:
                    "DistTime": hm(t["d1"]["wall_s"]), "DistPick": hm(sub["imitation"]["wall_s"]), "DistImages": f"{int(d['frames']) / 2e6:.1f}"})
     last = [q for q in curve("t3") if q["eval_n"]][-1]
     macros.update({"TeacherLaps": last["eval_laps"], "TeacherN": last["eval_n"], "TeacherFrames": f"{float(last['eval_frames']):.0f}"})
-    q = {int(r["update"]): r for r in rows(RES / "training_curves/ppo_v3.csv")}[1039]
-    one = rows(RES / "training_curves/ppo_v2.csv")[-1]
-    macros.update({"PpoOneSteps": f"{int(one['global_step']) / 1e6:.2f}", "PpoTwoSteps": f"{int(q['global_step']) / 1e6:.1f}",
-                   "PpoTwoTime": hm(float(q["wall_time_s"]))})
-    stage3, up = curve("p3"), sub["ppo"].get("update")
-    if stage3 and up:
-        s = {int(r["update"]): r for r in stage3}[up]
-        macros.update({"PpoThreeSteps": f"{int(s['decisions']) / 1e6:.1f}", "PpoThreeTime": hm(int(s["wall_s"])),
-                       "PpoAllSteps": f"{(int(q['global_step']) + int(s['decisions'])) / 1e6:.1f}",
-                       "PpoAllTime": hm(float(q["wall_time_s"]) + int(s["wall_s"]))})
+    table("SelThree", R2 / "p3_selection2.csv")
+    ppo, up = curve(sub["ppo"]["run"]), sub["ppo"].get("update")
+    if ppo and up:
+        q = {int(r["update"]): r for r in ppo}[up]
+        macros.update({"PpoAllSteps": f"{int(ppo[-1]['decisions']) / 1e6:.1f}", "PpoAllTime": hm(int(ppo[-1]["wall_s"])), "PpoPick": hm(int(q["wall_s"]))})
     else:
-        macros.update(dict.fromkeys(("PpoThreeSteps", "PpoThreeTime", "PpoAllSteps", "PpoAllTime"), "TBD"))
-    figure(stage3)
+        macros.update(dict.fromkeys(("PpoAllSteps", "PpoAllTime", "PpoPick"), "TBD"))
+    figure(ppo)
     (GEN / "numbers_v2.tex").write_text("".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in macros.items()), encoding="utf-8")
     for _ in range(2):
         r = subprocess.run(["pdflatex", "-interaction=nonstopmode", "-halt-on-error", "-output-directory", "generated", "report_v2.tex"], cwd=HERE,

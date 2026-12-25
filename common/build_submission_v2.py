@@ -33,7 +33,7 @@ def text(src: Path, dst: Path, rep: dict | None = None) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--imitation", required=True, help="v1, or a checkpoint of race/distill.py")
-    ap.add_argument("--ppo", required=True, help="v1, or a checkpoint of race/pixel_ppo.py")
+    ap.add_argument("--ppo", required=True, help="v1, or a checkpoint of race/pixel_ppo.py or race/pixel_ppo2.py")
     ap.add_argument("--out", type=Path, default=ROOT / "submission" / GROUP)
     ap.add_argument("--zip", action="store_true")
     a = ap.parse_args()
@@ -45,15 +45,21 @@ def main() -> None:
         if w == "v1":
             shutil.copytree(V1 / name, d, ignore=shutil.ignore_patterns("__pycache__"))
             continue
-        docs = ROOT / "common/submission_docs" / f"{name}_v2"
+        c = torch.load(w, map_location="cpu")
+        scratch = name == "PPO_Beta" and "net" in c  # race/pixel_ppo2.py; otherwise stage 3 of the first version
+        docs = ROOT / "common/submission_docs" / f"{name}_{'v3' if scratch else 'v2'}"
         for f in ("README.md", "requirements.txt", "requirements-train.txt"):
             text(docs / f, d / f)
-        c = torch.load(w, map_location="cpu")
         if name == "Imitation_CNN":
             files = COMMON + RACE + ["race/distill.py"]
             text(ROOT / "agents/agent_A_imitation/agent_v2_template.py", d / "agent.py")
             text(ROOT / "agents/agent_A_imitation/submission_train_v2.py", d / "train.py", fill["imitation"])
             torch.save({"net": {k: v for k, v in c["net"].items() if not k.startswith("aux.")}, "width": c.get("width", 1)}, d / "weights.pt")
+        elif scratch:
+            files = COMMON + RACE + ["race/pixel_ppo2.py"]
+            text(ROOT / "agents/agent_B_ppo/agent_v2_template.py", d / "agent.py")
+            text(ROOT / "agents/agent_B_ppo/submission_train_v3.py", d / "train.py", fill["ppo_scratch"])
+            torch.save({"net": {k: v for k, v in c["net"].items() if not k.startswith("aux.")}}, d / "weights.pt")
         else:  # stages 1 and 2 are the v1 code, stage 3 is new
             shutil.copytree(V1 / name / "training", d / "training", ignore=shutil.ignore_patterns("__pycache__"))
             files = COMMON + RACE + ["race/pixel_ppo.py"]

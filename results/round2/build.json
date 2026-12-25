@@ -7,5 +7,8 @@
     "@HOURS@": 12,
     "@COST@": 0.04,
     "@MISS@": 35
+  },
+  "ppo_scratch": {
+    "@HOURS@": 30
   }
 }
