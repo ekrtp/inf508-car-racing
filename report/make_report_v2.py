@@ -10,50 +10,33 @@ import sys
 
 import matplotlib.pyplot as plt
 
-from make_report import GEN, HERE, OUT, RES, hm, lap, macros, paired, rows, table
+import numpy as np
+
+from make_report import GEN, HERE, OUT, RES, hm, lap, macros, paired, rows, table, test_figure
 
 R2 = RES / "round2"
 BLUE, RED, GREEN, LIGHT = "#08519c", "#d94801", "#006d2c", "#74c476"
 
 
-DEMO = "--demo" in sys.argv  # layout test with stand-in numbers from runs/demo; never keep its output
-
-
 def curve(name: str) -> list[dict]:
     p = R2 / "curves" / f"{name}.csv"
-    if DEMO and not p.exists():
-        p = HERE.parent / f"runs/race/{name}/log.csv"
     return rows(p) if p.exists() else []
 
 
-def cap(t: str) -> str:
-    return t[0].upper() + t[1:]
+def gap(prefix: str, im: list[dict], pp: list[dict]) -> None:
+    """How many frames the imitation agent is faster on the tracks that both finished: mean and normal 95 % interval."""
+    y = {r["seed"]: r for r in pp}
+    d = np.array([int(y[r["seed"]]["frames"]) - int(r["frames"]) for r in im if lap(r) and lap(y[r["seed"]])])
+    h = 1.96 * d.std(ddof=1) / len(d) ** 0.5
+    macros.update({prefix + "Gap": f"{d.mean():.1f}", prefix + "GapLo": f"{d.mean() - h + 0:.1f}".replace("-0.0", "0.0"), prefix + "GapHi": f"{d.mean() + h:.1f}"})
 
 
-def words(pp: list[dict]) -> None:
-    """Sentences that depend on who won, so that the text cannot contradict the table."""
-    a, b, p = "the imitation agent", "PPO", macros["NewMcN"]
-    laps = {a: int(macros["NewImLaps"]), b: int(macros["NewPpoLaps"])}
-    gap = int(macros["NewFrameGap"])  # imitation minus PPO on the tracks that both finished
-    fast, more = (b if gap > 0 else a), max(laps, key=laps.get)
-    chance = not p.startswith("<") and float(p) >= 0.05
-    macros["NewP"] = "p" + (p if p.startswith("<") else "=" + p)
-    even = abs(gap) < 5
-    macros["GapText"] = (f"their lap times were about equal (mean difference {abs(gap)} frames)" if even else
-                         f"{fast} was faster by {abs(gap)} frames ({abs(gap) / 50:.1f}\\,s) on average")
-    lost = [float(r["tile_frac"]) for r in pp if not lap(r)]
-    macros["FailText"] = (f"PPO lost {len(lost)} lap{'s' * (len(lost) > 1)}, {sum(x >= 0.98 for x in lost)} of them with at least 98\\,\\% of the tiles." if lost else
-                          "PPO lost no lap.")
-    if laps[a] == laps[b]:
-        t = "Both agents finished the same number of laps on the new test tracks"
-    else:
-        t = f"{cap(more)} finished more laps on the new test tracks" + (", but the difference is within chance" if chance else "")
-    t += "; their lap times are about equal." if even else f"; {fast} is the faster one."
-    if laps[a] == laps[b] or more == fast or even:
-        t += f" For a race we would choose {more if even and laps[a] != laps[b] else fast}." if not (even and laps[a] == laps[b]) else ""
-    else:
-        t += f" For a race that counts only finished laps we would choose {more}; for the best single lap, {fast}."
-    macros["DriveText"] = t
+def checks(im: list[dict], pp: list[dict]) -> None:
+    """The results text is written by hand; stop if the numbers no longer fit it."""
+    li, lp = sum(map(lap, im)), sum(map(lap, pp))
+    assert (li, lp) == (99, 98) and float(macros["NewMcN"]) > 0.05 and 4 < float(macros["NewGap"]) < 6 and 4 < float(macros["SelGap"]) < 6
+    macros["LostTiles"] = f"{100 * min(float(r['tile_frac']) for r in im + pp if not lap(r)):.1f}"
+    macros["GapSec"] = f"{float(macros['NewGap']) / 50:.1f}"
 
 
 def figure(ppo: list[dict]) -> None:
@@ -85,16 +68,16 @@ def figure(ppo: list[dict]) -> None:
 
 def main() -> None:
     sub, t = json.loads((R2 / "submission.json").read_text()), json.loads((R2 / "timings.json").read_text())
-    im, pp = (table(p, (HERE.parent / "runs/demo" if DEMO else R2) / f"test2_{n}.csv") for p, n in (("NewIm", "Imitation_CNN"), ("NewPpo", "PPO_Beta")))
+    im, pp = (table(p, R2 / f"test2_{n}.csv") for p, n in (("NewIm", "Imitation_CNN"), ("NewPpo", "PPO_Beta")))
     paired("New", im, pp)
-    if im and pp:
-        words(pp)
-    else:
-        macros.update(dict.fromkeys(("NewP", "GapText", "FailText", "DriveText"), "TBD"))
     table("OldIm", RES / "test100_Imitation_CNN.csv")
     table("OldPpo", RES / "test100_PPO_Beta.csv")
-    table("SelIm", R2 / f"{sub['imitation']['run']}_selection2.csv")
-    table("SelPpo", R2 / ("p3_selection2.csv" if DEMO else f"{sub['ppo']['run']}_selection2.csv"))
+    si = table("SelIm", R2 / f"{sub['imitation']['run']}_selection2.csv")
+    sp = table("SelPpo", R2 / f"{sub['ppo']['run']}_selection2.csv")
+    gap("Sel", si, sp)
+    gap("New", im, pp)
+    checks(im, pp)
+    test_figure(im, pp)
     table("SelOldIm", R2 / "v1_Imitation_CNN_selection2.csv")
     v1p = table("SelOldPpo", R2 / "v1_PPO_Beta_selection2.csv")
     lost = [float(r["tile_frac"]) for r in v1p if not lap(r)]
@@ -109,7 +92,6 @@ def main() -> None:
     macros.update({"TeacherLaps": last["eval_laps"], "TeacherN": last["eval_n"], "TeacherFrames": f"{float(last['eval_frames']):.0f}"})
     table("SelThree", R2 / "p3_selection2.csv")
     ppo, up = curve(sub["ppo"]["run"]), sub["ppo"].get("update")
-    up = int(ppo[-1]["update"]) if DEMO else up
     if ppo and up:
         q = {int(r["update"]): r for r in ppo}[up]
         macros.update({"PpoAllSteps": f"{int(ppo[-1]['decisions']) / 1e6:.1f}", "PpoAllTime": hm(int(ppo[-1]["wall_s"])), "PpoPick": hm(int(q["wall_s"]))})
@@ -128,7 +110,7 @@ def main() -> None:
     print([ln for ln in r.stdout.splitlines() if "Overfull" in ln or "Output written" in ln])
     tbd = [k for k, v in macros.items() if v == "TBD"]
     print("TBD:", len(tbd), "| nan used:", [k for k, v in macros.items() if v == "nan" and f"\\{k}" in (HERE / "report_v2.tex").read_text(encoding="utf-8")])
-    if "--final" in sys.argv and not DEMO:
+    if "--final" in sys.argv:
         if tbd or "TBD" in (HERE / "report_v2.tex").read_text(encoding="utf-8"):
             raise SystemExit("not final: something is still TBD")
         shutil.copy(GEN / "report_v2.pdf", OUT)

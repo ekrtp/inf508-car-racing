@@ -35,8 +35,9 @@ is trained on a replay buffer at the same time. In half of the environments the 
 weights are a running average.
 
 \textbf{PPO\_Beta (reinforcement learning from pixels).} The actor is a CNN of the same size that outputs Beta distributions for steering and for one pedal axis; the
-agent acts with the mode. It was trained from scratch with PPO in 48 parallel environments. An episode ends at the first skipped tile. Phase 1 pays for tiles and finished laps
-only. When 90\,\% of the laps are finished, phase 2 adds the same price of 0.04 per frame and a penalty of 35 for a skipped tile. An auxiliary loss makes the actor's
+agent acts with the mode. It was trained from scratch with PPO in 48 parallel environments. An episode ends at the first skipped tile. Phase 1 pays for tiles and
+finished laps, with a penalty of 10 for a skipped tile. When 90\,\% of the laps are finished, phase 2 adds the same price of 0.04 per frame and raises the penalty to 35. As for
+the imitation agent, the steering is disturbed now and then in half of the environments. An auxiliary loss makes the actor's
 hidden features predict the simulator state that the critic sees. Our first PPO agent had no such loss, fewer environments and a smaller hidden layer. It lost \OldLost{} of
 \SelOldPpoN{} selection laps, \OldLostNear{} of them with at least 98\,\% of the tiles, and 12\,h more training with the new reward changed little (\SelThreeLaps{} of \SelThreeN{} laps).
 We changed several things at once, so we cannot say how much the auxiliary loss alone contributes.
@@ -48,7 +49,7 @@ tuning runs. All rewards in the tables are the environment's own.
 \section{Training cost}
 \begin{table}[h]\centering\small
 \caption{Training budget of the submitted agents (wall time). Hardware: AMD Ryzen 5 3500 (6 cores), 40\,GB RAM, NVIDIA GTX 1660 SUPER (6\,GB), Windows 11,
-shared with other jobs, so times are upper estimates.}
+shared with other jobs, so times are upper estimates. Runs that we did not submit (round 1, 12\,h of further PPO training, 1\,h of teacher tuning) are not included.}
 \begin{tabular}{@{}lll@{}}\toprule
  & Imitation\_CNN & PPO\_Beta \\ \midrule
 Data collection & none in advance (collected while training) & none in advance (collected while training) \\
@@ -84,25 +85,37 @@ Tracks & Agent & Finished laps & 95\,\% CI (\%) & Tiles (\%) & Reward (mean $\pm
 \end{table}
 
 %RESULTS-TEXT
-On the new test tracks the imitation agent finished \NewImLaps{} of \NewImN{} laps and PPO \NewPpoLaps{} of \NewPpoN. The imitation agent finished \NewOnlyIm{} tracks that PPO did not;
-the reverse happened on \NewOnlyPpo{} tracks (exact McNemar test, $\NewP$). On the \NewBoth{} tracks that both finished, \GapText. \FailText{}
-Round 2 changed both agents. On the same 200 selection tracks the imitation agent now needs \SelImFrames{} instead of \SelOldImFrames{} frames per lap and finishes \SelImLaps{}
-laps (before: \SelOldImLaps). PPO finishes \SelPpoLaps{} instead of \SelOldPpoLaps{} laps and needs \SelPpoFrames{} instead of \SelOldPpoFrames{} frames.
+On the new test tracks the imitation agent finished \NewImLaps{} of \NewImN{} laps and PPO \NewPpoLaps{} of \NewPpoN. This difference is within chance (exact McNemar test, $p=\NewMcN$). All three
+lost laps cover at least \LostTiles\,\% of the tiles, so each was lost because of a few skipped tiles. On the \NewBoth{} tracks that both finished, the imitation agent was
+faster by \NewGap{} frames on average (95\,\% interval \NewGapLo{} to \NewGapHi), about \GapSec\,s per lap. On the selection tracks the gap is similar: \SelGap{} frames (\SelGapLo{} to \SelGapHi).
+
+Round 2 improved both agents. On the same 200 selection tracks the imitation agent still finishes every lap and needs \SelImFrames{} instead of \SelOldImFrames{} frames. PPO
+finishes \SelPpoLaps{} instead of \SelOldPpoLaps{} laps and needs \SelPpoFrames{} instead of \SelOldPpoFrames{} frames.
+
+\begin{figure}[h]\centering
+\includegraphics[width=\textwidth]{generated/test.pdf}
+\caption{The 100 new test tracks. (a) Frames needed for each finished lap. (b) Reward of every episode, sorted from worst to best for each agent.}
+\end{figure}
 
 \section{Comparison}
 %COMPARISON-TEXT
-\textbf{Driving.} \DriveText{}
+\textbf{Driving.} The two final agents drive almost equally well, while the first pair differed clearly: the imitation agent was reliable but slow, PPO was faster but lost laps.
+A likely reason is the teacher. The first one was a hand-written controller that followed the center line; the new one was trained for the same goal as PPO, namely every tile in as few
+frames as possible. The imitation agent now copies a racing policy. For a race we would choose it, but only by a small margin.
 
-\textbf{Data and time.} Neither agent needs recorded data; both collect their own while training. The imitation agent took \ImTotal{} in total, \TeacherTime{} of it for the teacher, which learns
-quickly because it needs no images. PPO from pixels took \PpoAllTime. Both ways need the simulator state during training: the teacher as its input, PPO for the critic and the
-auxiliary loss.
+\textbf{Data and time.} Neither agent needs data recorded in advance. The imitation agent took \ImTotal{} in total: \TeacherTime{} for the teacher, which learns quickly because it needs no
+images, and \DistTime{} for the CNN. PPO from pixels took \PpoAllTime. Learning from simulator state first and copying the result into a CNN was therefore the cheaper way to
+the same driving. Both ways need the simulator during training: the teacher as its input, PPO for the critic and the auxiliary loss. Without access to simulator state, neither could be
+trained in this form.
 
 \textbf{Learning curves.} The imitation loss falls steeply over the first two million images and slowly afterwards. PPO finished 90\,\% of its training laps after
-\PpoSwitchSteps\,M decisions (\PpoSwitchTime). In phase 2 the lap time in training then fell from \PpoSwitchFrames{} to \PpoEndFrames{} frames.
+\PpoSwitchSteps\,M decisions (\PpoSwitchTime). In phase 2 the lap time in training fell from \PpoSwitchFrames{} to \PpoEndFrames{} frames, most of it in the first third of the run.
 
-\textbf{Inference.} Both agents run one small network on every second frame on one CPU thread, well within the 20\,ms of a frame.
+\textbf{Inference.} Both agents evaluate one network of the same size on every second frame. On one CPU thread a \texttt{predict} call takes about 1\,ms on average, far below the
+20\,ms of a frame.
 
 \textbf{Limits.} We trained each final agent once, so the results do not show how much they vary between training runs. The selection tracks were used to compare several versions of
-PPO, so its numbers there are slightly optimistic; the new test tracks are the fairer measure. Small numerical differences between computers can change single laps.
+PPO, so its numbers there are slightly optimistic; the new test tracks are the fairer measure. Selection runs used a faster renderer whose images are identical to those of the original
+in all 4,187 frames that we compared. Small numerical differences between computers can change single laps.
 
 \end{document}
