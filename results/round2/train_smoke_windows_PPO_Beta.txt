@@ -1,68 +1,27 @@
 
-===== stage1 =====
-
->> -m agents.agent_B_ppo.ppo_train --run-name smoke_ppo_v2 --num-envs 3 --action-repeat 2 --device cuda --rollout-steps 128 --total-steps 768 --eval-every 2 --eval-episodes 1 --no-goal-shaping
-device: cuda
-update 0/2 step=384 wall=4.1s pl=0.0075 vl=0.5491 ent=-0.1709 kl=0.0026 train_rew=-11.5 eval_rew=nan+-nan laps=nan frames=nan
-update 1/2 step=768 wall=13.6s pl=0.0362 vl=0.2943 ent=-0.1747 kl=0.0012 train_rew=-1.5 eval_rew=-62.4+-0.0 laps=0.00 frames=nan
-done.
-
-===== stage2 =====
-
->> -m agents.agent_B_ppo.ppo_train --run-name smoke_ppo_v3 --num-envs 3 --action-repeat 2 --device cuda --init-from <tmp>\cand\PPO_Beta\training\runs\agent_B_ppo\smoke_ppo_v2\ckpt.pt --rollout-steps 128 --total-steps 1536 --eval-every 2 --eval-episodes 1 --snapshot-every 1
-device: cuda
-started from <tmp>\cand\PPO_Beta\training\runs\agent_B_ppo\smoke_ppo_v2\ckpt.pt, global_step 768
-update 2/4 step=1152 wall=24.4s pl=0.0420 vl=0.3737 ent=-0.2011 kl=0.0146 train_rew=-6.6 eval_rew=nan+-nan laps=nan frames=nan
-update 3/4 step=1536 wall=36.5s pl=-0.0084 vl=0.9376 ent=-0.2069 kl=0.0002 train_rew=-32.7 eval_rew=61.7+-0.0 laps=0.00 frames=nan
-done.
-
-===== select =====
-
->> common/eval_harness.py --agent <tmp>\cand\PPO_Beta\training\runs\agent_B_ppo\smoke_ppo_v3\eval\snap_u2 --seeds selection --out <tmp>\cand\PPO_Beta\training\runs\agent_B_ppo\smoke_ppo_v3\eval\snap_u2.csv --episodes 1 --max-steps 100
-[1/1] seed=6592649 reward=42.6 frames=100 lap=False predict_ms=1.27
-
-=== aggregate: <tmp>\cand\PPO_Beta\training\runs\agent_B_ppo\smoke_ppo_v3\eval\snap_u2 on selection (n=1) ===
-reward: mean=42.63 std=0.00 median=42.63 min=42.63 p5=42.63
-laps completed: 0.0% (0/1)
-mean frames per completed lap: n/a (0 laps completed)
-failures (terminated off-track before step limit, no lap): 0
-predict() ms/call: mean=1.274 max=1.274
-wrote <tmp>\cand\PPO_Beta\training\runs\agent_B_ppo\smoke_ppo_v3\eval\snap_u2.csv
-
->> common/eval_harness.py --agent <tmp>\cand\PPO_Beta\training\runs\agent_B_ppo\smoke_ppo_v3\eval\snap_u3 --seeds selection --out <tmp>\cand\PPO_Beta\training\runs\agent_B_ppo\smoke_ppo_v3\eval\snap_u3.csv --episodes 1 --max-steps 100
-[1/1] seed=6592649 reward=53.9 frames=100 lap=False predict_ms=1.66
-
-=== aggregate: <tmp>\cand\PPO_Beta\training\runs\agent_B_ppo\smoke_ppo_v3\eval\snap_u3 on selection (n=1) ===
-reward: mean=53.91 std=0.00 median=53.91 min=53.91 p5=53.91
-laps completed: 0.0% (0/1)
-mean frames per completed lap: n/a (0 laps completed)
-failures (terminated off-track before step limit, no lap): 0
-predict() ms/call: mean=1.659 max=1.659
-wrote <tmp>\cand\PPO_Beta\training\runs\agent_B_ppo\smoke_ppo_v3\eval\snap_u3.csv
-selected snap_u2: 0 laps
-
-===== stage3 =====
-
->> -m race.pixel_ppo --run smoke_p3 --init <tmp>\cand\PPO_Beta\training\runs\agent_B_ppo\smoke_ppo_v3\selected.pt --hours 0.02 --workers 3 --frame-cost 0.04 --miss 35 --per-worker 1 --steps 32 --mb 16 --warmup 1
+===== ppo =====
+>> race.pixel_ppo2 --run smoke_ppo --hours 0.02 --workers 3 --per-worker 2 --steps 32 --mb 32
 pygame 2.6.1 (SDL 2.28.4, Python 3.12.14)
 Hello from the pygame community. https://www.pygame.org/contribute.html
-<repo>\.venv\Lib\site-packages\numpy\_core\fromnumeric.py:3862: RuntimeWarning: Mean of empty slice
-  return _methods._mean(a, axis=axis, dtype=dtype,
-<repo>\.venv\Lib\site-packages\numpy\_core\_methods.py:142: RuntimeWarning: invalid value encountered in scalar divide
-  ret = ret.dtype.type(ret / rcount)
-[5, 480, 7, np.float64(0.0), np.float64(0.0), np.float64(0.032), -0.232, 0.0192, 144.762, '1.4e-04', 6]
-[10, 960, 13, np.float64(0.0), np.float64(0.0), np.float64(0.034), -0.463, 0.0052, 45.056, '1.2e-04', 13]
-[15, 1440, 18, np.float64(0.0), np.float64(0.0), np.float64(0.034), -0.431, 0.0029, 18.459, '1.1e-04', 21]
-[20, 1920, 24, np.float64(0.0), np.float64(0.0), np.float64(0.038), -0.262, 0.0041, 8.685, '1.0e-04', 26]
-[25, 2400, 29, np.float64(0.0), np.float64(0.0), np.float64(0.037), -0.233, 0.0029, 24.604, '9.1e-05', 33]
-[30, 2880, 36, np.float64(0.0), np.float64(0.0), np.float64(0.037), -0.166, 0.0005, 4.926, '7.8e-05', 38]
-[35, 3360, 42, np.float64(0.0), np.float64(0.0), np.float64(0.037), -0.17, 0.0057, 0.642, '6.5e-05', 41]
-[40, 3840, 49, np.float64(0.0), np.float64(0.0), np.float64(0.038), -0.176, 0.0047, 2.953, '5.1e-05', 47]
-[45, 4320, 55, np.float64(0.0), np.float64(0.0), np.float64(0.037), -0.236, 0.0123, 0.367, '3.8e-05', 50]
-[50, 4800, 60, np.float64(0.0), np.float64(0.0), np.float64(0.037), -0.398, 0.0084, 0.08, '2.7e-05', 50]
-[55, 5280, 66, np.float64(0.0), np.float64(0.0), np.float64(0.039), -0.296, 0.0027, 4.14, '1.5e-05', 53]
-[60, 5760, 72, np.float64(0.0), np.float64(0.0), np.float64(0.039), -0.373, 0.0033, 3.651, '1.5e-05', 55]
+[5, 960, 5, 1, 0.0, 0.0, 0.043, 0.0, -0.177, 0.0227, 1.21, 0.61177, '2.8e-04', 4]
+[10, 1920, 9, 1, 0.0, 0.0, 0.039, 0.0, -0.161, 0.0057, 0.534, 0.62335, '2.6e-04', 9]
+[15, 2880, 13, 1, 0.0, 0.0, 0.037, 0.0, -0.312, 0.0185, 0.156, 0.04926, '2.5e-04', 14]
+[20, 3840, 17, 1, 0.0, 0.0, 0.037, 0.0, -0.371, 0.0054, 0.091, 0.03137, '2.3e-04', 16]
+[25, 4800, 21, 1, 0.0, 0.0, 0.036, 0.0, -0.338, 0.0032, 0.473, 0.05, '2.2e-04', 17]
+[30, 5760, 25, 1, 0.0, 0.0, 0.039, 0.0, -0.534, 0.0058, 1.287, 0.02961, '2.0e-04', 20]
+[35, 6720, 28, 1, 0.0, 0.0, 0.036, 0.0, -0.399, 0.0079, 0.883, 0.01891, '1.8e-04', 23]
+[40, 7680, 32, 1, 0.0, 0.0, 0.035, 0.0, -0.373, 0.0218, 0.991, 0.0277, '1.7e-04', 25]
+[45, 8640, 36, 1, 0.0, 0.0, 0.036, 0.0, -0.286, 0.013, 0.706, 0.07962, '1.5e-04', 26]
+[50, 9600, 39, 1, 0.0, 0.0, 0.036, 0.0, -0.518, 0.0156, 0.042, 0.03095, '1.4e-04', 27]
+[55, 10560, 43, 1, 0.0, 0.0, 0.036, 0.0, -0.445, 0.0141, 0.037, 0.02511, '1.2e-04', 28]
+[60, 11520, 47, 1, 0.0, 0.0, 0.036, 0.0, -0.418, 0.0076, 0.154, 0.02621, '1.1e-04', 33]
+[65, 12480, 51, 1, 0.0, 0.0, 0.035, 0.0, -0.613, 0.0093, 0.384, 0.02229, '9.3e-05', 36]
+[70, 13440, 54, 1, 0.0, 0.0, 0.032, 0.0, -0.413, 0.009, 0.84, 0.01627, '7.6e-05', 41]
+[75, 14400, 58, 1, 0.0, 0.0, 0.031, 0.0, -0.336, 0.023, 0.096, 0.03964, '6.2e-05', 44]
+[80, 15360, 61, 1, 0.0, 0.0, 0.031, 0.0, -0.281, 0.002, 0.096, 0.02395, '4.8e-05', 45]
+[85, 16320, 66, 1, 0.0, 0.0, 0.032, 0.0, -0.508, 0.0086, 0.277, 0.18702, '3.0e-05', 48]
+[90, 17280, 70, 1, 0.0, 0.0, 0.031, 0.0, -0.594, 0.0006, 3.342, 0.03921, '1.5e-05', 50]
 done
 
 ===== package =====
-wrote <tmp>\cand\PPO_Beta\smoke_weights_retrained.pt
+wrote smoke_weights_retrained.pt

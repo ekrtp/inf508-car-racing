@@ -93,7 +93,7 @@ def run_episode(agent, env, seed: int, max_steps: int):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--agent", type=Path, required=True, help="folder with agent.py")
-    ap.add_argument("--seeds", choices=["public", "train", "selection", "test"], required=True)
+    ap.add_argument("--seeds", choices=["public", "train", "selection", "test", "selection2", "test2"], required=True)
     ap.add_argument("--episodes", type=int, default=None, help="limit episode count (default: all in set)")
     ap.add_argument("--start", type=int, default=0, help="offset into the seed set")
     ap.add_argument("--max-steps", type=int, default=1000)

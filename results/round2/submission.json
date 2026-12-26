@@ -6,7 +6,9 @@
     "wall_s": 25207
   },
   "ppo": {
-    "run": "p4"
+    "run": "p4",
+    "checkpoint": "runs/race/p4/snap_03400.pt",
+    "update": 3400
   },
   "ppo_fallback": {
     "run": "p3",

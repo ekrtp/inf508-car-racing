@@ -1,0 +1,7 @@
+Python 3.12.16
+Linux 6.6.87.2-microsoft-standard-WSL2
+box2d-py==2.3.5
+gymnasium==1.2.2
+numpy==2.5.5
+pygame==2.6.1
+torch==2.6.0+cpu

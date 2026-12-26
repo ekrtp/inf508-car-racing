@@ -1,8 +1,7 @@
 # Imitation_CNN
 
-Three small CNNs map the last four grayscale frames to steering, gas and brake; the action is their mean,
-with less gas while the car steers (`GAS_CUT` in agent.py). They were trained by
-behavior cloning and DAgger from a privileged expert controller. The expert is used only to label training data.
+A CNN maps the last four grayscale images to steering and one pedal axis. It decides on every second frame. It learned by on-line DAgger from a
+teacher policy that reads simulator state. The teacher is used only to label training data; it is not part of the agent.
 
 ## Run
 
@@ -16,12 +15,12 @@ Python 3.11 or 3.12 (developed on 3.12) with the course environment: gymnasium 1
 
 ## Files
 
-- `agent.py`, `weights.pt`: the submitted agent (three networks in one file).
+- `agent.py`, `weights.pt`: the submitted agent.
 - `train.py`: training pipeline; `python train.py --help` lists the stages, `python train.py --smoke` tests all of them quickly.
 - `training/`: the training code itself. `training/common/seeds.json` lists the train, selection and test tracks.
 - `requirements-train.txt`: extra packages for training.
 
 ## Training hardware
 
-AMD Ryzen 5 3500 (6 cores), 40 GB RAM, NVIDIA GTX 1660 SUPER (6 GB), Windows 11. Training also runs on a CPU, only slower. The full data set
-needs about 1 GB of disk and 10 GB of RAM.
+AMD Ryzen 5 3500 (6 cores), 40 GB RAM, NVIDIA GTX 1660 SUPER (6 GB), Windows 11. Full training needs a CUDA GPU in practice
+and about 6 GB of free RAM.

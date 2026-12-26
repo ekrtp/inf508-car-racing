@@ -5,9 +5,14 @@
     "wall_s": 28689
   },
   "p3": {
-    "used": "PPO, stage 3",
+    "used": null,
     "decisions": 14856192,
     "wall_s": 43200
+  },
+  "p4": {
+    "used": "PPO from pixels",
+    "decisions": 44126208,
+    "wall_s": 108006
   },
   "s0.02": {
     "used": null,

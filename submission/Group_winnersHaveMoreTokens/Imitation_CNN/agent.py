@@ -1,9 +1,8 @@
-"""Imitation agent: three CNNs that map pixels to steering, gas and brake.
+"""Imitation agent: a CNN that maps pixels to steering and one pedal axis.
 
-Input: the 96x96x3 RGB observation only, converted to grayscale and stacked over the last 4 frames. The action is the mean of the three outputs, with less gas
-when the car steers.
-The networks learned from a privileged expert controller (behavior cloning + DAgger, see train.py). The expert is used only to
-label training data; it is not loaded or called here. Runs on the CPU.
+Input: the 96x96x3 RGB observation only, converted to grayscale and stacked over the last 4 decisions. The agent decides on every second frame and
+holds the action in between, as in training. The network learned from a privileged teacher policy (on-line DAgger, see train.py). The teacher is used
+only to label training data; it is not loaded or called here. Runs on the CPU, deterministic.
 """
 from pathlib import Path
 
@@ -12,62 +11,54 @@ import torch
 import torch.nn as nn
 
 MODEL_DIR = Path(__file__).resolve().parent
-FRAME_STACK = 4
-IMG_SIZE = 96
-GAS_CUT = 0.6  # gas is multiplied by 1 - GAS_CUT * |steering|: less gas in corners prevents spins
+STACK, REPEAT = 4, 2
+PEDAL_ZERO, MAX_BRAKE = 0.3, 0.8
 
 
-def _rgb_to_gray(frame: np.ndarray) -> np.ndarray:
-    gray = frame[..., 0] * 0.299 + frame[..., 1] * 0.587 + frame[..., 2] * 0.114
-    return (gray / 255.0).astype(np.float32)
+def _gray(obs: np.ndarray) -> np.ndarray:
+    return ((obs[..., 0] * 77.0 + obs[..., 1] * 150.0 + obs[..., 2] * 29.0) / 256.0).astype(np.uint8)
 
 
-class _SmallCNN(nn.Module):
-    """Same network as SmallCNN in training/agents/agent_A_imitation/model.py, copied so that this file needs no other module."""
+def _to_env_action(x: np.ndarray) -> np.ndarray:
+    """Steering + one pedal axis (brake below PEDAL_ZERO, gas above it)."""
+    p = float(x[1])
+    return np.array([2.0 * float(x[0]) - 1.0, max(0.0, (p - PEDAL_ZERO) / (1 - PEDAL_ZERO)), MAX_BRAKE * max(0.0, (PEDAL_ZERO - p) / PEDAL_ZERO)],
+                    dtype=np.float32)
 
-    def __init__(self, in_channels: int = FRAME_STACK):
+
+class _Net(nn.Module):
+    def __init__(self, w: int):
         super().__init__()
-        self.features = nn.Sequential(
-            nn.Conv2d(in_channels, 32, kernel_size=8, stride=4), nn.ReLU(inplace=True),
-            nn.Conv2d(32, 64, kernel_size=4, stride=2), nn.ReLU(inplace=True),
-            nn.Conv2d(64, 64, kernel_size=3, stride=1), nn.ReLU(inplace=True),
-        )
-        with torch.no_grad():
-            dummy = torch.zeros(1, in_channels, IMG_SIZE, IMG_SIZE)
-            flat_dim = self.features(dummy).flatten(1).shape[1]
-        self.fc = nn.Sequential(nn.Linear(flat_dim, 256), nn.ReLU(inplace=True))
-        self.head = nn.Linear(256, 3)
+        self.conv = nn.Sequential(nn.Conv2d(STACK, 32 * w, 8, 4), nn.ReLU(), nn.Conv2d(32 * w, 64 * w, 4, 2), nn.ReLU(), nn.Conv2d(64 * w, 64 * w, 3, 1),
+                                  nn.ReLU(), nn.Flatten())
+        self.fc = nn.Sequential(nn.Linear(64 * w * 64, 512), nn.ReLU())
+        self.head = nn.Linear(512, 2)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        z = self.fc(self.features(x).flatten(1))
-        out = self.head(z)
-        steer = torch.tanh(out[:, 0:1])
-        gas = torch.sigmoid(out[:, 1:2])
-        brake = torch.sigmoid(out[:, 2:3])
-        return torch.cat([steer, gas, brake], dim=1)
+        return torch.sigmoid(self.head(self.fc(self.conv(x))))
 
 
 class Agent:
+    action_repeat = REPEAT
+
     def __init__(self):
-        torch.set_num_threads(1)  # keep inference light/predictable on CPU
-        self.models = []  # ensemble: the action is the mean over several independently trained networks
-        for state_dict in torch.load(MODEL_DIR / "weights.pt", map_location="cpu")["models"]:
-            m = _SmallCNN()
-            m.load_state_dict(state_dict)
-            self.models.append(m.eval())
-        self._stack = None
+        torch.set_num_threads(1)
+        c = torch.load(MODEL_DIR / "weights.pt", map_location="cpu")
+        self.net = _Net(c["width"])
+        self.net.load_state_dict({k: v for k, v in c["net"].items() if not k.startswith("aux.")})
+        self.net.eval()
+        self.reset(0)
 
     def reset(self, seed: int) -> None:
-        self._stack = None
+        self._stack = self._action = None
+        self._t = 0
 
     def predict(self, observation: np.ndarray) -> np.ndarray:
-        gray = _rgb_to_gray(observation)
-        if self._stack is None:
-            self._stack = np.repeat(gray[None, :, :], FRAME_STACK, axis=0)
-        else:
-            self._stack = np.concatenate([self._stack[1:], gray[None, :, :]], axis=0)
-        with torch.no_grad():
-            x = torch.from_numpy(self._stack[None]).float()
-            action = torch.stack([m(x)[0] for m in self.models]).mean(0).numpy()
-        action[1] *= 1.0 - GAS_CUT * abs(action[0])
-        return action.astype(np.float32)
+        if self._t % REPEAT == 0:
+            g = _gray(observation)[None]
+            self._stack = np.repeat(g, STACK, 0) if self._stack is None else np.concatenate([self._stack[1:], g])
+            with torch.no_grad():
+                x = self.net(torch.from_numpy(self._stack[None]).float() / 255.0)[0].numpy()
+            self._action = _to_env_action(np.clip(x, 0.0, 1.0))
+        self._t += 1
+        return self._action

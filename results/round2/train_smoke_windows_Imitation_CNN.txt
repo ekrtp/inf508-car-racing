@@ -1,34 +1,31 @@
 
 ===== teacher1 =====
 
->> race.teacher --run smoke_t1 --total 4000.0 --stop-at 0 --workers 1 --per-worker 4 --steps 64 --mb 256
+>> race.teacher --run smoke_t1 --total 4000.0 --stop-at 0 --workers 3 --per-worker 4 --steps 64 --mb 256
 pygame 2.6.1 (SDL 2.28.4, Python 3.12.14)
 Hello from the pygame community. https://www.pygame.org/contribute.html
-[10, 2560, 3, 0.0, 0, 0.043, -0.167, 0.0001, 2.83, '', '', '']
-[15, 3840, 42, 0.0, 0, 0.041, -0.158, 0.0, 3.035, 0, 100, nan]
+[5, 3840, 8, 0.0, 0, 0.037, -0.187, 0.0014, 4.126, 0, 100, nan]
 done
 
 ===== teacher2 =====
 
->> race.teacher --run smoke_t2 --init runs/race/smoke_t1/best.pt --total 4000.0 --frame-cost 0.04 --workers 1 --per-worker 4 --steps 64 --mb 256
+>> race.teacher --run smoke_t2 --init runs/race/smoke_t1/best.pt --total 4000.0 --frame-cost 0.04 --workers 3 --per-worker 4 --steps 64 --mb 256
 pygame 2.6.1 (SDL 2.28.4, Python 3.12.14)
 Hello from the pygame community. https://www.pygame.org/contribute.html
-[10, 2560, 3, 0.0, 0, 0.052, -0.337, 0.0053, 0.182, '', '', '']
-[15, 3840, 51, 0.0, 0, 0.056, -0.462, 0.0001, 0.417, 0, 100, nan]
+[5, 3840, 32, 0.0, 0, 0.036, -0.17, 0.0006, 0.957, 0, 100, nan]
 done
 
 ===== teacher3 =====
 
->> race.teacher --run smoke_t3 --init runs/race/smoke_t2/best.pt --total 4000.0 --frame-cost 0.04 --miss 35 --workers 1 --per-worker 4 --steps 64 --mb 256
+>> race.teacher --run smoke_t3 --init runs/race/smoke_t2/best.pt --total 4000.0 --frame-cost 0.04 --miss 35 --workers 3 --per-worker 4 --steps 64 --mb 256
 pygame 2.6.1 (SDL 2.28.4, Python 3.12.14)
 Hello from the pygame community. https://www.pygame.org/contribute.html
-[10, 2560, 3, 0.0, 0, 0.019, -0.259, 0.0002, 21.128, '', '', '']
-[15, 3840, 62, 0.0, 0, 0.023, -0.221, 0.0, 1.987, 0, 100, nan]
+[5, 3840, 10, 0.0, 0, 0.043, -0.189, 0.0001, 24.419, 0, 100, nan]
 done
 
 ===== distill =====
 
->> race.distill --run smoke_d1 --teacher runs/race/smoke_t3/best.pt --hours 0.02 --workers 1 --per-worker 2 --buffer 4000 --beta-steps 50
+>> race.distill --run smoke_d1 --teacher runs/race/smoke_t3/best.pt --hours 0.02 --workers 3 --per-worker 2 --buffer 4000 --beta-steps 50
 pygame 2.6.1 (SDL 2.28.4, Python 3.12.14)
 Hello from the pygame community. https://www.pygame.org/contribute.html
 done

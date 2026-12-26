@@ -1,7 +1,7 @@
 # PPO_Beta
 
-A CNN actor with a Beta policy, trained with PPO from scratch. It decides on every second frame. The critic used in training also sees
-simulator state; it is not part of the agent.
+A CNN with a Beta policy, trained from pixels with PPO from scratch. It decides on every second frame. During training the critic and an auxiliary
+loss use simulator state; neither is part of the agent.
 
 ## Run
 
@@ -15,7 +15,7 @@ Python 3.11 or 3.12 (developed on 3.12) with the course environment: gymnasium 1
 
 ## Files
 
-- `agent.py`, `weights.pt`, `config.json`: the submitted agent (actor only).
+- `agent.py`, `weights.pt`: the submitted agent (actor only).
 - `train.py`: training pipeline; `python train.py --help` lists the stages, `python train.py --smoke` tests all of them quickly.
 - `training/`: the training code itself. `training/common/seeds.json` lists the train, selection and test tracks.
 - `requirements-train.txt`: extra packages for training.
