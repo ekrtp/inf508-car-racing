@@ -797,3 +797,12 @@ Networks, optimizers, averaged weights and used time were restored; the environm
 - Budget: 30 h, about 35 M decisions, until about Sat 06:30. It is measured like p3 (screen on train[1800:2000], one candidate on selection2).
 - Must beat p3: 191/200 at 637.6. Goal as before: 196/200 below 635.4. If it fails, p3 stays. If fewer than 90% of the laps are finished on Friday morning, it has failed.
 - selection2 is then used for a third agent; the final numbers come from test2.
+
+### p4 result and final test of round 2 (2026-12-26 06:58, written by common/finish_round2.py)
+
+| agent | selection2 (200) | test2 (100, once) |
+|---|---|---|
+| Imitation_CNN (d1) | 200/200 at 620.3 | 99/100 at 615.0 |
+| PPO_Beta (p4, snap_03400) | 199/200 at 624.6 | 98/100 at 621.2 |
+
+R4 confirmed: the goal (196/200 below 635.4 frames) is met.
