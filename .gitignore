@@ -13,3 +13,8 @@ runs/**/*.onnx
 submission/*.zip
 submission/v1/
 submission/candidate/
+
+# working notes and helpers of one machine, local only
+GOREV*.md
+STATE.md
+common/resume_after_recap.sh
